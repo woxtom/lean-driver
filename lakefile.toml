@@ -1,0 +1,13 @@
+name = "lean-driver"
+version = "0.1.0"
+defaultTargets = ["Driver"]
+
+[leanOptions]
+warningAsError = true
+
+[[lean_lib]]
+name = "Driver"
+
+[[lean_exe]]
+name = "emit"
+root = "Main"
