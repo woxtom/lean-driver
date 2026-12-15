@@ -1,3 +1,4 @@
+import Driver.Tests.DmaReuse
 import Driver.Targets
 import Driver.Tests.UsbReuse
 
@@ -40,17 +41,18 @@ def suites : List (String × Callback × List TestCase) :=
    ("promoted_core", promotedCode,
      [⟨"comparison promotes to u32 before shifting", [0, 1], []⟩,
       ⟨"comparison complement remains u32 on return", [1, 1], []⟩]),
-   ("wdt_core", Wdt.wdtTimeout,
+   ("wdt_core", Targets.wdt.callbacks[Wdt.WdtOp.setTimeout.index].implementation,
      [⟨"watchdog timeout overflow", [max32, 2], []⟩,
       ⟨"watchdog maximum timeout product", [max32, 1], []⟩,
       ⟨"watchdog zero timeout", [0, 1], []⟩]),
-   ("rtc_core", Rtc.rtcRead, [⟨"RTC unsigned maximum", [], [max32]⟩]),
-   ("uart_transmit", Uart.uartTx,
+   ("rtc_core", Targets.rtc.callbacks[Rtc.RtcOp.readTime.index].implementation,
+     [⟨"RTC unsigned maximum", [], [max32]⟩]),
+   ("uart_transmit", Targets.uart.callbacks[Uart.UartOp.transmit.index].implementation,
      [⟨"UART becomes ready", [65], [32, 32, 0]⟩,
       ⟨"UART transmit timeout", [65], List.replicate 16 32⟩]),
-   ("uart_receive", Uart.uartRx,
+   ("uart_receive", Targets.uart.callbacks[Uart.UartOp.receive.index].implementation,
      [⟨"UART empty RX", [], [16]⟩, ⟨"UART byte mask", [], [0, 1345]⟩]),
-   ("spi_core", Spi.spiByte,
+   ("spi_core", Targets.spi.callbacks[Spi.SpiOp.transferByte.index].implementation,
      [⟨"SPI ready on last poll", [165], List.replicate 15 0 ++ [1, 165]⟩,
       ⟨"SPI timeout", [165], List.replicate 16 0⟩]),
    ("gpio_guard", Targets.gpio.callbacks[Gpio.GpioOp.getDirection.index].implementation,
@@ -71,6 +73,42 @@ def suites : List (String × Callback × List TestCase) :=
    ("usb_device_ack", UsbReuse.driver.callback .acknowledgeChange,
      [⟨"USB test controller writes the selector to its acknowledge register", [1, 1, 20], []⟩])]
 
+def dmaSuites : List (String × Callback × List (TestCase × DmaSlot)) :=
+  let edu := Linux.Edu.binding.driver.program.callback
+  let fixture := DmaReuse.binding.driver.program.callback
+  [("fixture_send", fixture (.submit false), [
+    (⟨"fixture TX doorbell", [4096, 3], []⟩, {})]),
+   ("fixture_receive", fixture (.submit true), [
+    (⟨"fixture RX doorbell", [8192, 42], []⟩, {})]),
+   ("fixture_irq", fixture .irq, [
+    (⟨"fixture shared status", [], [2]⟩, ⟨.device, 42⟩),
+    (⟨"fixture running", [], [1]⟩, ⟨.device, 42⟩)]),
+   ("fixture_busy", fixture .busy, [
+    (⟨"fixture idle", [], [0]⟩, {})]),
+   ("busy_core", edu .busy, [
+    (⟨"EDU RUN set", [], [7]⟩, ⟨.device, 0⟩),
+    (⟨"EDU RUN cleared", [], [6]⟩, ⟨.device, 42⟩)]),
+   ("send_core", edu (.submit false), [
+    (⟨"publish before doorbell", [4096, max32], []⟩, {}),
+    (⟨"reject racing sender", [4096, 0], []⟩, ⟨.device, 42⟩)]),
+   ("receive_core", edu (.submit true), [
+    (⟨"receive reverses endpoints", [4096, 0], []⟩, {}),
+    (⟨"protect uncollected data", [4096, 0], []⟩, ⟨.done, 42⟩)]),
+   ("irq_core", edu .irq, [
+    (⟨"unrelated shared IRQ", [], [1]⟩, ⟨.device, 42⟩),
+    (⟨"still running", [], [256, 7]⟩, ⟨.device, 42⟩),
+    (⟨"ack DMA only", [], [257, 6]⟩, ⟨.device, 42⟩),
+    (⟨"duplicate IRQ cannot wake twice", [], [256, 4]⟩, ⟨.done, 42⟩)]),
+   ("collect_core", edu .collect, [
+    (⟨"early read", [], []⟩, ⟨.device, 42⟩),
+    (⟨"read after barrier", [], []⟩, ⟨.done, max32⟩),
+    (⟨"duplicate read", [], []⟩, ⟨.cpu, 42⟩)])]
+
+def ownerName : DmaOwner → String
+  | .cpu => "SLOT_CPU"
+  | .device => "SLOT_DEVICE"
+  | .done => "SLOT_DONE"
+
 def scriptedReads : MmioDevice (List Nat) where
   read32 stream _ := match stream with
     | [] => none
@@ -78,15 +116,19 @@ def scriptedReads : MmioDevice (List Nat) where
   write32 stream _ _ := some stream
 
 def printEvent : Event → String
+  | .dmaWrite v => "{ DMA_WRITE, 0, " ++ wordLiteral v ++ " }"
+  | .dmaRead v => "{ DMA_READ, 0, " ++ wordLiteral v ++ " }"
+  | .dmaWmb => "{ DMA_WMB, 0, 0 }"
+  | .dmaRmb => "{ DMA_RMB, 0, 0 }"
   | .lock => "{ TAKE, 0, 0 }"
   | .unlock => "{ DROP, 0, 0 }"
   | .readl offset => "{ READ, " ++ wordLiteral offset ++ ", 0 }"
   | .writel offset value => "{ WRITE, " ++ wordLiteral offset ++ ", " ++ wordLiteral value ++ " }"
 
-def printCase (symbol : String) (cb : Callback) (tc : TestCase) : String :=
+def printCase (symbol : String) (cb : Callback) (tc : TestCase) (dma : DmaSlot := {}) : String :=
   let inputs := tc.reads
   let args := tc.arguments
-  match runCallback scriptedReads cb args (live [] inputs 4096) with
+  match runCallback scriptedReads cb args { live [] inputs 4096 with dma } with
   | none => line "#error Lean test case produced a model fault"
   | some x =>
     let history := ", ".intercalate (x.events.map printEvent)
@@ -97,13 +139,19 @@ def printCase (symbol : String) (cb : Callback) (tc : TestCase) : String :=
     cLine indent ("const uint32_t input[] = { " ++ words ++ " };") ++
     cLine indent ("const struct event expected[] = { " ++ history ++ " };") ++
     line "" ++ cLine indent s!"begin({quoted tc.name}, input, {inputs.length});" ++
+    cLine indent s!"device.owner = {ownerName dma.owner};" ++
+    cLine indent s!"*device.word = {wordLiteral dma.word};" ++
     cLine indent s!"verify({symbol}(&device{params}), {x.result}LL, expected, ARRAY_SIZE(expected));" ++
+    cLine indent s!"require(device.owner == {ownerName x.after.dma.owner} && *device.word == {wordLiteral x.after.dma.word}, {quoted "DMA state differs from Lean"});" ++
     indented "}"
 
 def coreCases : String :=
   String.join (suites.map fun (name, fn, _) => emitCore name fn) ++
+  String.join (dmaSuites.map fun (name, fn, _) => emitCore name fn) ++
   lines ["static void run_cases(void)", "{"] ++
-  String.join (suites.map fun (name, fn, cases) => String.join (cases.map (printCase name fn))) ++
+  String.join (suites.map fun (name, fn, cases) => String.join (cases.map fun tc => printCase name fn tc)) ++
+  String.join (dmaSuites.map fun (name, fn, cases) =>
+    String.join (cases.map fun (tc, dma) => printCase name fn tc dma)) ++
   line "}"
 
 end Driver.Tests

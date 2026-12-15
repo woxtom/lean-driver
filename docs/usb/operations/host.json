@@ -1,0 +1,1310 @@
+{
+  "schema_version": 1,
+  "linux_version": "7.1.8",
+  "groups": [
+    {
+      "id": "host-id-initializers",
+      "names": ["USB_DEVICE", "USB_DEVICE_VER", "USB_DEVICE_INTERFACE_CLASS", "USB_DEVICE_INTERFACE_PROTOCOL", "USB_DEVICE_INTERFACE_NUMBER", "USB_DEVICE_INFO", "USB_INTERFACE_INFO", "USB_DEVICE_AND_INTERFACE_INFO", "USB_VENDOR_AND_INTERFACE_INFO"],
+      "role": "Initialize usb_device_id fields and match flags. USB_DEVICE matches vendor and product across interfaces. VER adds inclusive device revision bounds. INFO forms select device or interface class triples. Interface suffixes select one field.",
+      "context": "Use in a static ID table with a zero sentinel. Put specific entries first.",
+      "lifetime": "Keep the table available for the registered driver lifetime. Publish module aliases separately.",
+      "returns": "Initializer fragments only. An ID match still requires endpoint and device validation in probe."
+    },
+    {
+      "id": "host-match",
+      "names": ["usb_match_one_id", "usb_match_id", "usb_device_match_id"],
+      "role": "Test one interface entry, walk a static interface table, or test the device portion of a table respectively. Interface comparisons use the current alternate setting. A vendor-specific device class requires a vendor match when matching interface fields.",
+      "context": "Use with a stable device, configuration and table. The static lookup excludes dynamic IDs.",
+      "lifetime": "Matched pointers borrow the table. Matching neither claims the interface nor pins the alternate setting.",
+      "returns": "usb_match_one_id yields a truth value. The searches yield the first match or NULL. usb_match_id terminates when vendor, product, device class, interface class and driver_info are all zero. usb_device_match_id checks only vendor and product for termination."
+    },
+    {
+      "id": "host-objects",
+      "names": ["to_usb_device", "to_usb_interface", "to_usb_driver", "to_usb_device_driver", "interface_to_usbdev", "__intf_to_usbdev", "__intf_to_usbdev_const", "ref_to_usb_interface_cache", "altsetting_to_usb_interface_cache"],
+      "role": "Recover the containing USB object from a known embedded member or the parent USB device from an interface. The cache conversion expects its altsetting array base.",
+      "context": "Non-sleeping pointer conversions. Verify object kind and parentage before conversion.",
+      "lifetime": "All results are borrowed from the enclosing live object. These conversions take no reference.",
+      "returns": "Return a typed pointer without validating the input or reporting errors."
+    },
+    {
+      "id": "host-private-data",
+      "names": ["usb_set_intfdata", "usb_get_intfdata"],
+      "role": "Publish or fetch driver-private state for one interface.",
+      "context": "Accessors can run without sleeping. Serialize access and teardown with the driver’s own synchronization.",
+      "lifetime": "Store fully initialized state, exclude new users on disconnect, and drain existing ones before reclaim. No reference is acquired.",
+      "returns": "The setter returns void. The getter returns the stored pointer, possibly NULL."
+    },
+    {
+      "id": "host-references",
+      "names": ["usb_get_dev", "usb_put_dev", "usb_get_intf", "usb_put_intf"],
+      "role": "Acquire or drop the reference to a device or interface object.",
+      "context": "Acquire from an already valid pointer protected against final release. Account for release processing on a final put.",
+      "lifetime": "Pair each get with the matching put. A reference keeps memory alive across unbind. It provides no continued connection, binding, configuration or runtime-power guarantee.",
+      "returns": "The getters return the object pointer, including NULL for a NULL input. The put calls have no status."
+    },
+    {
+      "id": "host-interface-lookup",
+      "names": ["usb_ifnum_to_if", "usb_altnum_to_altsetting", "usb_find_alt_setting"],
+      "role": "Resolve bInterfaceNumber in the active configuration, bAlternateSetting on an interface, or the pair in a supplied configuration cache respectively. Numbers can be sparse.",
+      "context": "Non-sleeping searches. Stabilize the device configuration and interface lifetime first.",
+      "lifetime": "Results borrow configuration or interface storage. Revalidate the active alternate setting after changes.",
+      "returns": "Return a matching pointer or NULL. A found alternate setting may be inactive."
+    },
+    {
+      "id": "host-discover",
+      "names": ["usb_find_common_endpoints", "usb_find_common_endpoints_reverse", "usb_find_bulk_in_endpoint", "usb_find_bulk_out_endpoint", "usb_find_int_in_endpoint", "usb_find_int_out_endpoint", "usb_find_last_bulk_in_endpoint", "usb_find_last_bulk_out_endpoint", "usb_find_last_int_in_endpoint", "usb_find_last_int_out_endpoint"],
+      "role": "Select first or last bulk and interrupt endpoints by direction in one alternate setting. Pass NULL for unneeded output slots in the common helpers.",
+      "context": "Non-sleeping descriptor walk. Stabilize the alternate setting before interpreting or using results.",
+      "lifetime": "Each result borrows a descriptor. Verify address, packet size and actual enabled pipe independently.",
+      "returns": "Zero if the requested entries were found, otherwise -ENXIO. Missing outputs are NULL and other outputs may have been populated."
+    },
+    {
+      "id": "host-endpoint-set",
+      "names": ["usb_check_bulk_endpoints", "usb_check_int_endpoints"],
+      "role": "Check every full endpoint address in a zero-terminated array against the current alternate setting and the requested transfer type.",
+      "context": "Non-sleeping. Keep the current alternate setting stable.",
+      "lifetime": "The driver supplies the array and borrows the interface. No reservation occurs.",
+      "returns": "True for an empty list or if all addresses match. Additional endpoints are allowed."
+    },
+    {
+      "id": "host-descriptor-walk",
+      "names": ["__usb_get_extra_descriptor", "usb_get_extra_descriptor"],
+      "role": "Walk a byte region by bLength for the requested type and minimum size. The macro uses the object’s extra bytes and the target descriptor size.",
+      "context": "Non-sleeping. Supply the actual available region and a writable result slot.",
+      "lifetime": "On success the result points inside the original buffer. Validate embedded lengths before following variable data.",
+      "returns": "Zero for a match. Missing and malformed records can both yield -1. Only use the output on success."
+    },
+    {
+      "id": "host-claim",
+      "names": ["usb_driver_claim_interface", "usb_driver_release_interface", "usb_interface_claimed"],
+      "role": "Bind a driver and its private data to an authorized sibling in the active configuration without calling the sibling's probe, or release its binding. usb_interface_claimed checks for an attached driver.",
+      "context": "Serialize under the USB device lock, as during probe. Binding changes can sleep and trigger driver callbacks. Observe binding state under the applicable bus and device serialization.",
+      "lifetime": "Claim rolls back driver, private data and runtime PM state if driver-core binding fails. Unwind successful claims on later probe failure and coordinate shared state across sibling disconnect callbacks. Release acts only on an interface bound to the supplied driver and can invoke disconnect synchronously.",
+      "returns": "Claim returns zero, -ENODEV for a missing or unauthorized interface, -EBUSY if already claimed, or a driver-core binding error. Release returns void. The predicate returns a snapshot without taking a reference."
+    },
+    {
+      "id": "host-minor-lookup",
+      "names": ["usb_find_interface"],
+      "role": "Search the USB bus for the interface with a given driver and minor on the shared USB major.",
+      "context": "Use under appropriate registration and disconnect serialization. USB major dispatch serializes an open against deregistration.",
+      "lifetime": "The search drops the temporary device reference before returning. Protect the pointer until acquiring a private open-file reference.",
+      "returns": "Borrowed interface or NULL. A minor can later be reused by a different binding."
+    },
+    {
+      "id": "host-paths",
+      "names": ["usb_make_path"],
+      "role": "Format usb-<bus name>-<device path> for a topology location. Companion controllers can give different paths at different speeds.",
+      "context": "Non-sleeping with a valid device and writable caller buffer.",
+      "lifetime": "The string belongs to the caller. It identifies a location without authenticating a device.",
+      "returns": "Returns the number of characters excluding NUL or -1 for insufficient room."
+    },
+    {
+      "id": "host-iterate",
+      "names": ["usb_for_each_dev"],
+      "role": "Walk USB devices on the bus and call the supplied function with each device and the caller’s data.",
+      "context": "Use task context and synchronize independently before changing device state.",
+      "lifetime": "The iterator keeps each device alive during the call. Take a separate reference for deferred work.",
+      "returns": "Stops on the first nonzero callback result and propagates it. Zero indicates normal exhaustion."
+    },
+    {
+      "id": "host-children",
+      "names": ["usb_hub_find_child", "usb_hub_for_each_child"],
+      "role": "Look up a downstream device on a one-based port or iterate the populated ports of a hub.",
+      "context": "Stabilize hub and child membership against concurrent disconnect, typically under the hub’s device lock.",
+      "lifetime": "Child pointers are borrowed. Obtain a reference before retaining one outside the protected walk.",
+      "returns": "Lookup yields NULL on invalid or empty ports. The loop skips empty ports."
+    },
+    {
+      "id": "host-hub-port-claim",
+      "names": ["usb_hub_claim_port", "usb_hub_release_port"],
+      "role": "Record or clear a usbfs owner for a numbered port.",
+      "context": "Caller must hold the hub USB device lock.",
+      "lifetime": "The port borrows the usb_dev_state pointer. Release owned ports before destroying that state.",
+      "returns": "Zero on success. Detached hub gives -ENODEV, bad port -EINVAL, occupied claim -EBUSY and mismatched release -ENOENT."
+    },
+    {
+      "id": "host-interface-dma-device",
+      "names": ["usb_intf_get_dma_device"],
+      "role": "Look up the bus system device with a usable DMA mask for an interface.",
+      "context": "Start with a live, stable interface. Device-specific DMA and allocation rules still apply to subsequent use.",
+      "lifetime": "Success acquires a struct device reference. Release with put_device after retiring mappings.",
+      "returns": "Device pointer or NULL if the bus or DMA device is unavailable."
+    },
+    {
+      "id": "host-registration",
+      "names": ["usb_register_driver", "usb_register", "module_usb_driver", "usb_deregister", "usb_disabled"],
+      "role": "Publish an interface driver. usb_register supplies the module and name. module_usb_driver emits the module init and exit pair. usb_disabled tests global USB disablement.",
+      "context": "Sleepable module registration and removal. Matching and probe may run immediately. The disablement test alone is a simple read.",
+      "lifetime": "Initialize module state before registration and keep the match table and callbacks live through deregistration, which unbinds interfaces. Remove registered minors with usb_deregister_dev during interface teardown.",
+      "returns": "Registration returns zero or negative errno including -ENODEV if USB is disabled. Deregistration returns void. usb_disabled is a truth value."
+    },
+    {
+      "id": "host-device-driver",
+      "names": ["usb_register_device_driver", "usb_deregister_device_driver"],
+      "role": "Register or remove a whole-device driver on the USB bus. Registration can reprobe devices served by the generic device driver.",
+      "context": "Process context. Probe and unbind can run as part of these operations.",
+      "lifetime": "Keep the driver descriptor and module code available until deregistration completes. Device-level policies affect every interface.",
+      "returns": "Registration returns zero or negative errno. Removal returns void."
+    },
+    {
+      "id": "host-dynamic-id",
+      "names": ["usb_store_new_id", "usb_show_dynids", "usb_dynids_lock"],
+      "role": "Parse a hexadecimal VID/PID with optional interface class and reference ID, append a dynamic match and attempt driver attachment. The show helper lists dynamic IDs in a sysfs buffer.",
+      "context": "Task context. The helpers acquire the shared usb_dynids_lock mutex for list access. Avoid holding it across the helpers or probe.",
+      "lifetime": "Keep the driver and static ID table live during updates. Attachment failure after insertion can leave the dynamic entry in the list.",
+      "returns": "Store returns the input byte count or negative errno. Show returns bytes emitted. The exported mutex is a shared object."
+    },
+    {
+      "id": "host-minor",
+      "names": ["usb_register_dev", "usb_deregister_dev"],
+      "role": "Allocate a USB minor and create the class node, or take down the mapping. The 20-byte name buffer formats minor minus minor_base. Dynamic minors start from zero.",
+      "context": "Sleepable probe and disconnect. Registration and removal take minor_rwsem for writing. USB open dispatch holds the read side. Avoid inverse locking through private state.",
+      "lifetime": "Fully initialize before publishing. Deregistration prevents later opens through the old entry. Already open files require their own references and a dead-state gate.",
+      "returns": "Registration returns zero, -EINVAL for missing file operations, -EADDRINUSE if already assigned, -EXFULL on exhaustion or a device creation error. Removal returns void."
+    },
+    {
+      "id": "host-notifications",
+      "names": ["usb_register_notify", "usb_unregister_notify"],
+      "role": "Subscribe to USB device and bus add and remove notifications on a blocking notifier chain.",
+      "context": "Sleepable. Callbacks inherit the notification site’s locks. Avoid unregistering synchronously inside the same chain.",
+      "lifetime": "Keep the notifier block live through removal. The event pointer is borrowed. Synchronize any deferred work separately.",
+      "returns": "Registration and removal return void. Supply a notifier result from each callback."
+    },
+    {
+      "id": "host-wireless-status",
+      "names": ["usb_set_wireless_status"],
+      "role": "Update the interface wireless state and schedule work to publish the change through sysfs.",
+      "context": "Schedules work without waiting. Serialize changes against teardown and avoid queueing another changed value while work is still pending.",
+      "lifetime": "Each changed value takes an interface reference, and each worker execution drops one. Coalesced work can therefore leave unmatched references in Linux 7.1.8.",
+      "returns": "Zero on change or -EALREADY if the requested value is current."
+    },
+    {
+      "id": "host-device-lock",
+      "names": ["usb_lock_device", "usb_unlock_device", "usb_trylock_device", "usb_lock_device_interruptible"],
+      "role": "Serialize device configuration, reset and binding through the USB device mutex.",
+      "context": "Task context. Avoid recursion in probe and disconnect. Use trylock where blocking behind removal could deadlock.",
+      "lifetime": "The lock protects state changes while held. Maintain an independent device reference or equivalent lifetime protection. Unlock only after acquisition.",
+      "returns": "Ordinary lock and unlock return void. Trylock returns nonzero on acquisition. Interruptible lock returns zero on success or -EINTR."
+    },
+    {
+      "id": "host-reset-lock",
+      "names": ["usb_lock_device_for_reset"],
+      "role": "Try to acquire the device mutex before a reset while checking for disconnect, suspend and optional interface unbind.",
+      "context": "Sleepable. Retries contended acquisition for roughly one second. Avoid calling while already holding the mutex.",
+      "lifetime": "Keep inputs alive until return. On success own the lock and later call usb_unlock_device.",
+      "returns": "Zero on success, -ENODEV detached, -EHOSTUNREACH suspended, -EINTR for an unbinding or unbound interface, or -EBUSY on lock timeout."
+    },
+    {
+      "id": "host-reset",
+      "names": ["usb_reset_device", "usb_queue_reset_device"],
+      "role": "Reset a device and restore configuration, or queue interface reset work. Reset affects sibling drivers and may cause unbind and reprobe.",
+      "context": "Synchronous reset sleeps and requires the device lock. The queued form can run from atomic context. It can coalesce or be skipped if the interface unbinds.",
+      "lifetime": "Quiesce transfers before reset and revalidate state after reset. Queued work holds an interface reference while pending.",
+      "returns": "Synchronous reset returns zero or negative errno, including -EINVAL for a detached device, -EISDIR for the root hub and -EINPROGRESS when a reset is already underway. Queuing returns void and provides no completion status."
+    },
+    {
+      "id": "host-runtime-policy",
+      "names": ["usb_enable_autosuspend", "usb_disable_autosuspend", "usb_mark_last_busy"],
+      "role": "Allow or forbid runtime autosuspend for the device. Mark recent activity for autosuspend delay accounting.",
+      "context": "Change policy from serialized task context. Timestamp updates are non-sleeping.",
+      "lifetime": "The policy affects the whole device. To keep an interface active for I/O acquire a usage reference separately.",
+      "returns": "Void. Disabled PM builds supply empty helpers."
+    },
+    {
+      "id": "host-autopm",
+      "names": ["usb_autopm_get_interface", "usb_autopm_put_interface"],
+      "role": "Synchronously resume and raise the interface PM usage count, or drop a count and allow idle handling.",
+      "context": "Sleepable. Avoid locks that suspend and resume callbacks also require.",
+      "lifetime": "Pair a successful get with a put. Keep a separate lifetime reference to the interface if needed after unbind.",
+      "returns": "Get returns zero or a negative resume error with no remaining increment on failure. Put returns void. With PM disabled get returns zero and put does nothing."
+    },
+    {
+      "id": "host-autopm-async",
+      "names": ["usb_autopm_get_interface_async", "usb_autopm_put_interface_async", "usb_autopm_get_interface_no_resume", "usb_autopm_put_interface_no_suspend"],
+      "role": "Change PM usage asynchronously or without triggering the indicated power transition.",
+      "context": "Usable from atomic paths. Coordinate readiness separately before submitting I/O. A queued resume can still be in progress.",
+      "lifetime": "Balance each successful increment. A no-resume increment alone cannot wake a suspended interface.",
+      "returns": "Async get maps in-progress or positive runtime PM results to zero and rolls back other negative errors. The other helpers return void. With PM disabled these are successful stubs."
+    },
+    {
+      "id": "host-acpi-port",
+      "names": ["usb_acpi_power_manageable", "usb_acpi_set_power_state", "usb_acpi_port_lpm_incapable"],
+      "role": "Check ACPI power resources, switch port power, or read the firmware policy for disabling U1 and U2. Use a zero-based port index.",
+      "context": "Firmware calls can sleep. Use a stable hub and port, and check manageability before switching.",
+      "lifetime": "Firmware owns ACPI handles. Coordinate power changes with the hub and connected device.",
+      "returns": "Manageability is boolean. Power changes return zero or error. LPM query yields one for incapable, zero otherwise or negative errno. Without ACPI the stubs report manageable and both integer helpers return zero."
+    },
+    {
+      "id": "host-offload-usage",
+      "names": ["usb_offload_get", "usb_offload_put"],
+      "role": "Increment or decrement device offload usage while runtime-active and outside the offload PM transition. A put at zero succeeds without changing the count.",
+      "context": "Uses a transient active PM reference and the device offload spinlock. Ensure the device is active before the operation.",
+      "lifetime": "Balance successful usage changes. Temporary PM and device references are dropped by the helpers, so callers retain their own lifetime protection.",
+      "returns": "Zero on completion, -ENODEV without a device, -EBUSY if inactive or -EAGAIN when PM has locked out changes. Disabled stubs return zero."
+    },
+    {
+      "id": "host-offload-pm",
+      "names": ["usb_offload_check", "usb_offload_set_pm_locked"],
+      "role": "Check for active offload on a device or descendant, or gate usage updates during power transitions.",
+      "context": "Hold the device lock during the recursive check, which takes child device locks as it descends. For a stable result, set the offload PM gate on the queried device and its descendants. The setter updates one device under its offload spinlock.",
+      "lifetime": "Core PM owns the gate and must reopen it when the transition permits changes. Topology must remain valid during traversal.",
+      "returns": "The check returns boolean and the setter is void. Without CONFIG_USB_XHCI_SIDEBAND the check returns false and the setter is a no-op."
+    },
+    {
+      "id": "host-link-power",
+      "names": ["usb_disable_lpm", "usb_enable_lpm", "usb_unlocked_disable_lpm", "usb_unlocked_enable_lpm"],
+      "role": "Temporarily suppress USB 3 link power management with a nested disable count and allow it again when the last disable is released.",
+      "context": "Sleepable. Base forms expect the HCD bandwidth mutex held. The unlocked variants acquire and release it internally.",
+      "lifetime": "Balance each successful disable with enable under consistent device and bandwidth serialization.",
+      "returns": "Disable returns zero for success or inapplicability and can return -EBUSY on failure. Enable returns void. Disabled PM builds do nothing."
+    },
+    {
+      "id": "host-latency-tolerance",
+      "names": ["usb_device_supports_ltm", "usb_disable_ltm", "usb_enable_ltm"],
+      "role": "Test the SuperSpeed BOS latency tolerance capability, or control LTM when both host and device support it.",
+      "context": "The test reads cached descriptors. State changes can issue sleeping control requests and require serialized device power transitions.",
+      "lifetime": "Keep configuration, BOS and the device alive. Restore feature state as part of the corresponding PM transition.",
+      "returns": "Capability result is boolean. Disable returns zero when inapplicable or successful, otherwise a transfer error. Enable is void."
+    },
+    {
+      "id": "host-pipe",
+      "names": ["__create_pipe", "usb_sndctrlpipe", "usb_rcvctrlpipe", "usb_sndisocpipe", "usb_rcvisocpipe", "usb_sndbulkpipe", "usb_rcvbulkpipe", "usb_sndintpipe", "usb_rcvintpipe"],
+      "role": "Construct an encoded host pipe for a device address, endpoint number, direction and transfer type. The base helper packs the address and number.",
+      "context": "Pure arithmetic on a stable device address. Supply a number in 0–15 without the descriptor direction bit.",
+      "lifetime": "The integer holds no reference and reserves no endpoint. Recompute or revalidate after topology changes.",
+      "returns": "Encoded pipe value. Construction alone accepts numbers without checking the active descriptor."
+    },
+    {
+      "id": "host-pipe-fields",
+      "names": ["usb_pipein", "usb_pipeout", "usb_pipedevice", "usb_pipeendpoint", "usb_pipetype", "usb_pipeisoc", "usb_pipeint", "usb_pipecontrol", "usb_pipebulk"],
+      "role": "Decode direction, address, endpoint number and pipe type or test a transfer kind.",
+      "context": "Non-sleeping macros on an encoded pipe. Use side-effect-free operands.",
+      "lifetime": "Operate on the number alone with no device lookup.",
+      "returns": "Field value or truth value. Pipe type encoding and endpoint bmAttributes use different numeric conventions."
+    },
+    {
+      "id": "host-pipe-check",
+      "names": ["usb_pipe_endpoint", "usb_pipe_type_check", "usb_urb_ep_type_check", "usb_maxpacket"],
+      "role": "Select the current endpoint by direction and number, compare its transfer type with a pipe or URB, or read its maximum single packet length.",
+      "context": "Stable endpoint tables required. These lookups do not sleep.",
+      "lifetime": "The endpoint pointer borrows device storage. Also check interface ownership, enabled state and any required exact descriptor values.",
+      "returns": "Lookup yields a pointer or NULL. Type checks return zero or -EINVAL. usb_maxpacket masks to 11 bits and returns zero for a missing endpoint."
+    },
+    {
+      "id": "host-periodic-size",
+      "names": ["usb_endpoint_max_periodic_payload", "usb_endpoint_is_hs_isoc_double"],
+      "role": "Compute the periodic bytes per service interval using companion fields for SuperSpeed variants and USB 2 double-bandwidth isochronous IN, or packet size times multiplier.",
+      "context": "Read-only access to a live device and parsed host endpoint.",
+      "lifetime": "No ownership change. Validate descriptor applicability before planning the transfer.",
+      "returns": "Payload helper returns zero for non-periodic endpoints. Double-bandwidth predicate tests for an extended descriptor, bcdUSB 0x0220, isochronous IN and a zero base wMaxPacketSize."
+    },
+    {
+      "id": "host-urb-lifetime",
+      "names": ["usb_init_urb", "usb_alloc_urb", "usb_free_urb", "usb_get_urb"],
+      "role": "Initialize clean URB storage or allocate a reference-counted URB with space for the requested isochronous packet descriptors. Get and free increment and decrement references.",
+      "context": "Allocation obeys the GFP mask. Reference operations can run in completion context. Never reinitialize a live request.",
+      "lifetime": "Protect the initial pointer when taking a reference. Last put frees allocated storage and also the transfer buffer when URB_FREE_BUFFER applies. Free drops a reference without canceling I/O.",
+      "returns": "Allocation yields an URB or NULL. Get returns the pointer. Init and free return void."
+    },
+    {
+      "id": "host-urb-fill",
+      "names": ["usb_fill_control_urb", "usb_fill_bulk_urb", "usb_fill_int_urb"],
+      "role": "Populate common URB fields, transfer buffer, length, completion and context. Control also sets the setup pointer. Interrupt uses bInterval, clamped to 1–16 and exponentiated at high speed and SuperSpeed.",
+      "context": "Non-sleeping. Call only while the driver owns an inactive URB. Initialize flags and any remaining fields independently.",
+      "lifetime": "Pointers are borrowed. Use DMA-suitable data and setup storage and keep the context valid through giveback. Control wLength in little endian must equal the transfer length.",
+      "returns": "Void. These helpers neither submit a request nor report validation failures."
+    },
+    {
+      "id": "host-urb-direction",
+      "names": ["usb_urb_dir_in", "usb_urb_dir_out"],
+      "role": "Test the resolved direction bits in transfer_flags.",
+      "context": "Non-sleeping. Use when direction flags have been established by the submission path.",
+      "lifetime": "Inspect only during a valid ownership interval. A freshly filled URB alone does not establish the direction flags.",
+      "returns": "True when the masked value equals the requested direction."
+    },
+    {
+      "id": "host-submit",
+      "names": ["usb_submit_urb"],
+      "role": "Validate the request and active endpoint, derive direction, map data where required and queue to the HCD.",
+      "context": "Choose the GFP mask for the context and use atomic allocation in completion or IRQ context. Root-hub control URBs require process context with interrupts enabled. Publish callback state before submission because completion can race the submitter.",
+      "lifetime": "Success transfers ownership until giveback. Expect one completion per successful submission, including cancellation. Keep data, context and device alive. On failure unwind any anchor and references yourself.",
+      "returns": "Zero on accepted submission or negative errno with no callback for that attempt. Read final status and actual_length at completion and check per-packet results for isochronous I/O."
+    },
+    {
+      "id": "host-unlink",
+      "names": ["usb_unlink_urb"],
+      "role": "Request asynchronous cancellation. An accepted unlink causes the eventual completion to report -ECONNRESET.",
+      "context": "Atomic-safe. Avoid holding locks acquired by completion, which can run before the call returns.",
+      "lifetime": "Hold an independent URB reference through the unlink call and prevent recycling or resubmission until both the call and its completion callback have returned.",
+      "returns": "Returns -EINPROGRESS for an accepted unlink, -EINVAL for a NULL URB, -ENODEV for no device, -EIDRM when no longer queued or never linked, or -EBUSY when cancellation was already recorded. HCD errors can also propagate."
+    },
+    {
+      "id": "host-kill",
+      "names": ["usb_kill_urb"],
+      "role": "Synchronously cancel an URB, reject submissions during the kill and wait for giveback and completion to finish.",
+      "context": "Sleepable with no locks required by the callback. Do not call on the current completion from within it.",
+      "lifetime": "Retain an URB reference and close independent submission paths first. The rejection is temporary. An inactive or NULL request is harmless.",
+      "returns": "Void. An in-flight request canceled this way can complete with -ENOENT."
+    },
+    {
+      "id": "host-poison",
+      "names": ["usb_poison_urb", "usb_block_urb", "usb_unpoison_urb"],
+      "role": "Increment the submission rejection count with synchronous cancellation for poison or without waiting for block. Unpoison releases one rejection.",
+      "context": "Poison sleeps and requires callback progress. Block and unpoison use an atomic counter.",
+      "lifetime": "Keep the URB live and balance intentional increments for reuse. Block alone leaves previously submitted I/O and callback activity possible.",
+      "returns": "Void. A request canceled by poison can complete with -ENOENT. The submission rejection count can cause later attempts to fail with -EPERM until balanced."
+    },
+    {
+      "id": "host-anchor",
+      "names": ["init_usb_anchor", "usb_anchor_urb", "usb_unanchor_urb", "usb_get_from_anchor"],
+      "role": "Initialize an anchor, attach or detach an URB, or remove the first request with a caller reference. Anchor before submitting, then unanchor on submission failure.",
+      "context": "Initialize before sharing. Membership changes use an IRQ-safe lock. Do not attach one URB to multiple anchors.",
+      "lifetime": "Membership holds an extra reference. Giveback removes the URB before its completion runs. Unanchoring alone leaves any transfer active. Drop the reference obtained by get_from_anchor after use.",
+      "returns": "Get returns an URB or NULL if empty. The remaining helpers return void."
+    },
+    {
+      "id": "host-anchor-drain",
+      "names": ["usb_kill_anchored_urbs", "usb_poison_anchored_urbs", "usb_unpoison_anchored_urbs"],
+      "role": "Synchronously kill or poison requests on an anchor. Poison also blocks newly anchored submissions. Unpoison clears the anchor flag and releases rejection on current members.",
+      "context": "Use task context for drains and leave submission rollback and completion able to run. Unpoison takes the IRQ-safe anchor lock.",
+      "lifetime": "Stop producers and resolve every pre-submission anchor attachment by submitting it or unanchoring it. A never-submitted member can make a drain loop indefinitely. URBs already detached when unpoison runs retain their rejection counts.",
+      "returns": "Void. Track private resources and outstanding callers separately from anchor membership."
+    },
+    {
+      "id": "host-anchor-wait",
+      "names": ["usb_anchor_empty", "usb_wait_anchor_empty_timeout", "usb_anchor_suspend_wakeups", "usb_anchor_resume_wakeups"],
+      "role": "Test list emptiness or wait for both an empty list and no suspended wakeups. The suspend and resume pair brackets giveback across unanchor and callback.",
+      "context": "The timed wait sleeps and takes a timeout in milliseconds. Counter updates are atomic. Empty is a momentary list observation.",
+      "lifetime": "Keep the anchor live until all waiters and completion paths exit. Balance wakeup suppression. Empty alone does not establish callback exit.",
+      "returns": "Empty returns a truth value. Timed wait returns zero on timeout or positive remaining jiffies on success, including one at the boundary. Counter helpers return void."
+    },
+    {
+      "id": "host-anchor-scuttle",
+      "names": ["usb_scuttle_anchored_urbs"],
+      "role": "Drop anchor membership and its references without requesting cancellation of transfers.",
+      "context": "Uses an IRQ-safe spinlock and can spin for suppressed wakeups. Provide progress for concurrent giveback and exclude new producers.",
+      "lifetime": "Keep the anchor and every in-flight request context live until independently quiesced. Removing anchor references can release inactive URBs.",
+      "returns": "Void. A detached in-flight URB still has a future completion."
+    },
+    {
+      "id": "host-dma-coherent",
+      "names": ["usb_alloc_coherent", "usb_free_coherent"],
+      "role": "Allocate a USB transfer buffer with a DMA handle from the HCD allocator. For a pre-mapped transfer set transfer_dma and URB_NO_TRANSFER_DMA_MAP.",
+      "context": "Honor the allocation GFP mask and platform DMA restrictions. Use a sleepable path with interrupts enabled for release.",
+      "lifetime": "Keep the exact device, size, returned memory and DMA handle until all users have stopped. Free with the matching USB helper. Coherency still requires ordered ownership handoff.",
+      "returns": "Allocation returns a CPU address and writes the handle, or NULL on failure. Free returns void."
+    },
+    {
+      "id": "host-dma-noncoherent",
+      "names": ["usb_alloc_noncoherent", "usb_free_noncoherent"],
+      "role": "Allocate noncontiguous DMA memory and a CPU mapping. Pass the DMA address, returned sg_table and URB_NO_TRANSFER_DMA_MAP to the URB so usbcore can synchronize ownership.",
+      "context": "Sleepable path for mapping and unmapping with the correct DMA direction.",
+      "lifetime": "Use only one owner at a time. Release with matching device, size, CPU address, direction and table after the last transfer and mapping user.",
+      "returns": "On success returns a CPU pointer and writes the DMA handle and table. NULL indicates failure. Free returns void."
+    },
+    {
+      "id": "host-scatter-gather",
+      "names": ["usb_device_no_sg_constraint", "usb_sg_init", "usb_sg_wait", "usb_sg_cancel"],
+      "role": "Prepare a scatter/gather bulk or interrupt request, then submit and collect it through wait. Cancel requests early termination. The device predicate reports the bus exception to the packet-boundary constraint on nonfinal elements.",
+      "context": "Initialize with suitable GFP flags. Wait sleeps. A concurrent cancellation must synchronize with initialization and end of wait.",
+      "lifetime": "Retain the request, scatterlist and data until wait returns. Wait exactly once after successful init even after cancellation. Protect the caller-owned request against late cancellation.",
+      "returns": "Init returns zero or negative errno. Wait and cancel return void. Read io.status and io.bytes after wait, including on partial transfer. The constraint predicate is boolean."
+    },
+    {
+      "id": "host-streams",
+      "names": ["usb_alloc_streams", "usb_free_streams"],
+      "role": "Allocate and retire stream IDs for a group of SuperSpeed bulk endpoints in one active interface.",
+      "context": "Sleepable configuration path. Serialize endpoint changes and drain outstanding URBs first. Honor HCD and device limits.",
+      "lifetime": "Use IDs from one through the actual allocation, reserve zero for transfers without streams, and release the same group before disabling or changing endpoints.",
+      "returns": "Allocation reports the number granted or a negative error. Free returns HCD status or a validation error."
+    },
+    {
+      "id": "host-control",
+      "names": ["usb_control_msg"],
+      "role": "Send one synchronous control transfer. Supply host-order value and index, a matching direction and a DMA-suitable data buffer, or an OUT pipe and no data for zero length.",
+      "context": "Task context only. Timeout in milliseconds. Linux 7.1.8 clamps nonpositive and over-60000 values to 60000.",
+      "lifetime": "The caller owns storage and must serialize disconnect with the entire call. The helper manages an internal URB and waits for completion or synchronous kill.",
+      "returns": "Returns the actual byte count or negative errno. Validate exact size separately. A timeout can occur after device-side effects."
+    },
+    {
+      "id": "host-control-copy",
+      "names": ["usb_control_msg_send", "usb_control_msg_recv"],
+      "role": "Issue a synchronous control transfer using a temporary DMA-suitable copy. Supply an endpoint number and matching request direction. Receive requires nonzero length and a valid destination.",
+      "context": "Sleepable even with an atomic GFP mask. The normal synchronous timeout limit applies.",
+      "lifetime": "Retain caller memory through return. Receive publishes only an exact response. Send copies the input and frees the temporary buffer after transfer.",
+      "returns": "Both report zero or negative errno. A short receive gives -EREMOTEIO. Send converts every nonnegative transfer count to zero, so it provides no exact OUT count guarantee."
+    },
+    {
+      "id": "host-synchronous-data",
+      "names": ["usb_bulk_msg", "usb_bulk_msg_killable", "usb_interrupt_msg"],
+      "role": "Run one synchronous transfer. The common helper recognizes interrupt endpoints and uses their interval.",
+      "context": "Task context only. Normal waits clamp a timeout outside 1–60000 ms to 60000. The killable variant permits a nonpositive unbounded wait and can be interrupted by a fatal signal.",
+      "lifetime": "Keep the DMA-suitable buffer and device valid and serialize with disconnect. The helper owns the temporary URB. Timeout or interruption drains it before returning.",
+      "returns": "Zero or negative errno, with a separate actual_length output when the transfer path ran. Validate length on success and account for partial effects even on error."
+    },
+    {
+      "id": "host-descriptor-request",
+      "names": ["usb_get_descriptor"],
+      "role": "Issue a standard GET_DESCRIPTOR on EP0. The helper clears the destination first and retries selected failed, empty or mismatched replies.",
+      "context": "Sleepable task context. Provide a positive buffer length.",
+      "lifetime": "Supply DMA-suitable writable memory and keep it live until return. Bound every field access by the reported length and the descriptor’s own length.",
+      "returns": "Returns bytes transferred or negative errno. Short data is possible. Type mismatch can produce -ENODATA."
+    },
+    {
+      "id": "host-status-request",
+      "names": ["usb_get_status", "usb_get_std_status", "usb_get_ptm_status"],
+      "role": "Read standard two-byte status or device-only four-byte PTM status via EP0. In this release the implementation passes USB_STATUS_TYPE_STANDARD in wValue even on the four-byte path.",
+      "context": "Sleepable. Use the correct recipient, target index and an aligned destination for the selected width.",
+      "lifetime": "The helper owns the temporary DMA storage and writes a host-order u16 or u32 on success.",
+      "returns": "Zero on exact expected length. Invalid arguments give -EINVAL, allocation can give -ENOMEM and an unexpected transfer result including a negative completion is mapped to -EIO."
+    },
+    {
+      "id": "host-strings",
+      "names": ["usb_string", "usb_cache_string"],
+      "role": "Fetch a USB string by nonzero descriptor index and convert the text to UTF-8, either in a caller buffer or a freshly allocated string.",
+      "context": "Sleepable descriptor requests. The string helper can truncate to the caller’s capacity.",
+      "lifetime": "Retain the device throughout. Own and kfree a successful usb_cache_string result.",
+      "returns": "usb_string returns bytes excluding the terminating NUL or negative errno. usb_cache_string returns a pointer or NULL."
+    },
+    {
+      "id": "host-halt",
+      "names": ["usb_clear_halt", "usb_reset_endpoint"],
+      "role": "Clear an endpoint halt on the device and synchronize host state on success, or reset host-side endpoint state alone using the full endpoint address.",
+      "context": "Serialize against transfer submission and quiesce the endpoint. Clearing halt issues a sleeping control request. HCD endpoint reset hooks have controller-specific locking.",
+      "lifetime": "Keep endpoint and device live and coordinate recovery with any queued I/O. Clearing a halt cannot resolve a protocol error on its own.",
+      "returns": "Clear returns zero or negative errno. Host reset returns void and skips an absent endpoint."
+    },
+    {
+      "id": "host-alternate",
+      "names": ["usb_set_interface"],
+      "role": "Select a new bAlternateSetting by interface number. Core handles bandwidth, SET_INTERFACE, endpoint reconfiguration and sysfs changes.",
+      "context": "Sleepable. Own the interface and serialize against binding changes and disconnect. Drain existing transfers first.",
+      "lifetime": "Rebuild and revalidate endpoint-dependent state before resuming I/O. A failed transition can leave endpoints disabled.",
+      "returns": "Zero on success or negative errno such as -EINVAL, -EHOSTUNREACH, a bandwidth failure or a transfer error."
+    },
+    {
+      "id": "host-configuration",
+      "names": ["usb_choose_configuration", "usb_set_configuration", "usb_reset_configuration"],
+      "role": "Choose by device policy or core heuristics, activate a bConfigurationValue or explicitly unconfigure with -1, or reset an active configuration's endpoints and alternate settings.",
+      "context": "Hold the USB device lock in task context for set and reset. Use the queued helper for a change requested from interface probe. Reset requires a current configuration and stable interface bindings.",
+      "lifetime": "Set can destroy old interfaces and bind replacements. Reset preserves bindings and restores alternate zero or the first available alternate. Quiesce all affected I/O and recheck endpoint state, especially after a failed reset.",
+      "returns": "Choose returns a value, zero in special cases or a negative result such as -1 for no choice. Set and reset return zero or negative errno."
+    },
+    {
+      "id": "host-queue-configuration",
+      "names": ["usb_driver_set_configuration"],
+      "role": "Schedule a configuration change from a driver path where a synchronous change could deadlock.",
+      "context": "Task context for request allocation. Deferred work takes the device mutex before attempting the configuration.",
+      "lifetime": "Queued work keeps a device reference. A later change may supersede it. Avoid relying on current interface bindings surviving.",
+      "returns": "Zero acknowledges scheduling only. Allocation failure returns -ENOMEM. No completion status is delivered to the requester."
+    },
+    {
+      "id": "host-user-error",
+      "names": ["usb_translate_errors"],
+      "role": "Map a USB status to the reduced error vocabulary used by some user interfaces.",
+      "context": "Pure integer helper. Apply it only where the intended ABI uses these conventions.",
+      "lifetime": "Does not alter or cancel a transfer. Preserve the original status separately for protocol recovery.",
+      "returns": "Passes through zero, -ENOMEM, -ENODEV and -EOPNOTSUPP. Maps -ENOSPC to -EBUSY and all other values to -EIO."
+    },
+    {
+      "id": "host-led",
+      "names": ["usb_led_activity"],
+      "role": "Request a one-shot blink on the host or gadget activity trigger.",
+      "context": "May be used on transfer event paths. The disabled LED trigger configuration supplies an empty helper.",
+      "lifetime": "USB core manages the triggers. No driver reference or hardware completion is acquired.",
+      "returns": "Void. A missing trigger yields no visible indication."
+    },
+    {
+      "id": "host-frames",
+      "names": ["usb_get_current_frame_number", "usb_hcd_get_frame_number"],
+      "role": "Ask the host controller for the current USB frame number on the device’s bus or directly via the HCD.",
+      "context": "Use an active bus and respect the controller’s scheduling horizon and frame wraparound. The HCD callback is non-sleeping.",
+      "lifetime": "Keep the device and controller registered. A sampled number reserves no future frame.",
+      "returns": "Controller frame counter or a negative failure such as -ESHUTDOWN when the root hub is stopped."
+    },
+    {
+      "id": "host-endpoint-fields",
+      "names": ["usb_endpoint_num", "usb_endpoint_type", "usb_endpoint_dir_in", "usb_endpoint_dir_out", "usb_endpoint_xfer_bulk", "usb_endpoint_xfer_control", "usb_endpoint_xfer_int", "usb_endpoint_xfer_isoc", "usb_endpoint_is_bulk_in", "usb_endpoint_is_bulk_out", "usb_endpoint_is_int_in", "usb_endpoint_is_int_out", "usb_endpoint_is_isoc_in", "usb_endpoint_is_isoc_out", "usb_endpoint_interrupt_type"],
+      "role": "Decode bEndpointAddress and bmAttributes for endpoint number, transfer type, direction or interrupt usage. Combined predicates require both the stated transfer type and direction.",
+      "context": "Pure descriptor access. Ensure the base descriptor bytes are present and use the interrupt usage helper only for applicable descriptors.",
+      "lifetime": "Caller owns the descriptor lifetime. No active pipe or endpoint is validated by these helpers.",
+      "returns": "Number, masked field or boolean result. Control endpoint direction for a request comes from its setup packet."
+    },
+    {
+      "id": "host-packet-size",
+      "names": ["usb_endpoint_maxp", "usb_endpoint_maxp_mult", "USB_EP_MAXP_MULT"],
+      "role": "Decode wMaxPacketSize, including high-speed periodic transaction multiplier bits.",
+      "context": "Non-sleeping. Pass a host-order integer to the macro. The descriptor helpers perform the little-endian conversion.",
+      "lifetime": "Read the validated endpoint while live. Check speed and transfer type before interpreting multiplier bits.",
+      "returns": "maxp returns bits 0–10. USB_EP_MAXP_MULT extracts bits 11–12. maxp_mult adds one without validating reserved encodings."
+    },
+    {
+      "id": "host-superspeed-fields",
+      "names": ["usb_ss_max_streams", "USB_SS_MULT", "USB_SS_SSP_ISOC_COMP"],
+      "role": "Decode the SuperSpeed endpoint companion for supported bulk streams or isochronous transactions and extended companion presence.",
+      "context": "Read-only. Use the field appropriate for endpoint type and validate reserved encodings first.",
+      "lifetime": "The descriptor stays caller-owned. These advertised maxima do not allocate streams or bandwidth.",
+      "returns": "Stream helper gives zero for NULL or no streams, otherwise two raised to the encoded exponent. MULT yields low two bits plus one. SSP_ISOC_COMP tests bit seven."
+    },
+    {
+      "id": "host-besl",
+      "names": ["USB_SET_BESL_BASELINE", "USB_SET_BESL_DEEP", "USB_GET_BESL_BASELINE", "USB_GET_BESL_DEEP"],
+      "role": "Encode or extract the four-bit baseline and deep best-effort service latency fields in USB 2 extension capability attributes.",
+      "context": "Pure integer macros. Convert wire endianness separately and check the corresponding validity bits.",
+      "lifetime": "No storage ownership or power state change.",
+      "returns": "Masked and shifted bits for setters, unshifted field values for getters."
+    },
+    {
+      "id": "host-cap-size",
+      "names": ["USB_DT_USB_PLAT_DEV_CAP_SIZE", "USB_DT_USB_SSP_CAP_SIZE"],
+      "role": "Calculate a platform device capability or SuperSpeedPlus capability size from its variable part.",
+      "context": "Arithmetic macros. Validate the count, units and arithmetic range before using the result.",
+      "lifetime": "Check the computed extent against bLength and the containing BOS buffer before reading variable fields.",
+      "returns": "Byte count with no allocation or bounds check."
+    },
+    {
+      "id": "host-port-fields",
+      "names": ["USB_PORT_LPM_TIMEOUT", "USB_EXT_PORT_RX_LANES", "USB_EXT_PORT_TX_LANES"],
+      "role": "Place an eight-bit timeout in bits 8–15 of the port selector or extract receive and transmit lane fields from extended port status.",
+      "context": "Pure macros on host-order integers. Interpret the raw lane encodings according to port speed.",
+      "lifetime": "These manipulate values only. The hub protocol owns the actual request and reply.",
+      "returns": "A shifted selector contribution or a raw four-bit field."
+    },
+    {
+      "id": "host-connection-info",
+      "names": ["USBDEVFS_CONNINFO_EX"],
+      "role": "Construct the size-encoded USB device filesystem ioctl for bus number, address, speed and port path.",
+      "context": "Run the ioctl on the device file from a user task. Supply at least the four-byte size field and a writable buffer of the encoded length.",
+      "lifetime": "The kernel copies the smaller of the requested and current structure sizes. Limit access by the actual returned layout, including the fixed port array capacity.",
+      "returns": "The macro yields an ioctl number. The ioctl returns zero, -EINVAL for insufficient space for size, -EFAULT for copy failure or another usbfs error."
+    },
+    {
+      "id": "host-hcd-queries",
+      "names": ["HCD_HW_ACCESSIBLE", "HCD_POLL_RH", "HCD_POLL_PENDING", "HCD_WAKEUP_PENDING", "HCD_RH_RUNNING", "HCD_DEAD", "HCD_DEFER_RH_REGISTER", "HCD_INTF_AUTHORIZED", "HC_IS_RUNNING", "HC_IS_SUSPENDED", "hcd_giveback_urb_in_bh", "hcd_periodic_completion_in_progress", "hcd_uses_dma"],
+      "role": "Inspect controller flags, active or suspended state bits, bottom-half giveback policy, the periodic endpoint currently in high-priority giveback or DMA availability.",
+      "context": "Non-sleeping observations. Synchronize state transitions separately. Pass a state value to HC_IS helpers and an HCD to HCD flag helpers.",
+      "lifetime": "Keep the HCD and its driver live. A snapshot does not pin hardware accessibility or wait for callbacks.",
+      "returns": "Boolean or raw bit mask. Test for nonzero. DMA use requires both platform support and the HCD_DMA flag."
+    },
+    {
+      "id": "host-hcd-bus",
+      "names": ["hcd_to_bus", "bus_to_hcd", "usb_hcd_is_primary_hcd", "usb_hcd_find_raw_port_number"],
+      "role": "Convert between HCD and embedded bus, identify the primary controller in a shared pair, or map a one-based logical port to hardware numbering.",
+      "context": "Use in a stable controller topology. Port translation can invoke an HCD callback.",
+      "lifetime": "Pointer conversions borrow the same storage. Keep both controllers alive while inspecting shared state.",
+      "returns": "Borrowed pointer, truth value or raw port number respectively. Without a port callback the input number passes through."
+    },
+    {
+      "id": "host-hcd-object",
+      "names": ["__usb_create_hcd", "usb_create_hcd", "usb_create_shared_hcd", "usb_get_hcd", "usb_put_hcd"],
+      "role": "Construct a host controller, optionally sharing primary address and bandwidth locks. The internal constructor separates the DMA system device from the controller device. Get and put manage its references.",
+      "context": "Task context for setup and final release. The shared controller relationship uses usb_port_peer_mutex.",
+      "lifetime": "Creation supplies one reference, independent of registration. Take another reference only from a protected live pointer. Remove registered controllers before final put and coordinate primary and shared teardown.",
+      "returns": "Constructors return an HCD or NULL. Get returns the same pointer with a new reference when non-NULL. Put returns void."
+    },
+    {
+      "id": "host-hcd-register",
+      "names": ["usb_add_hcd", "usb_remove_hcd", "usb_hcd_platform_shutdown"],
+      "role": "Register the bus, initialize root hub and controller, arrange IRQ handling and start operation. Remove reverses registration. Platform shutdown dispatches the driver’s shutdown hook when applicable.",
+      "context": "Sleepable device lifecycle. Provide usable resources, driver callbacks and IRQ flags before adding.",
+      "lifetime": "Successful add requires remove before resource release and final put. A shutdown hook alone leaves the registration lifetime separate.",
+      "returns": "Add returns zero or negative errno with failure unwind. Remove and platform shutdown are void."
+    },
+    {
+      "id": "host-hcd-pci",
+      "names": ["usb_hcd_pci_probe", "usb_hcd_pci_remove", "usb_hcd_pci_shutdown", "usb_hcd_pci_pm_ops"],
+      "role": "Common PCI HCD integration covers controller enablement, BAR resources, registration, interrupt setup, shutdown and a reusable PM operations table.",
+      "context": "PCI core probe, remove, shutdown and power callbacks in their respective device lifecycle contexts. Quiesce buses before powering off the controller.",
+      "lifetime": "Provide a persistent hc_driver. On successful probe pair with removal, retaining any companion or shared controller dependencies until detached. The PM table has static storage.",
+      "returns": "Probe returns zero or negative errno. Remove and shutdown return void. The table supplies PM callbacks for the PCI driver."
+    },
+    {
+      "id": "host-hcd-bus-list",
+      "names": ["usb_bus_idr", "usb_bus_idr_lock"],
+      "role": "Global mapping from assigned USB bus numbers to USB bus objects and its mutex.",
+      "context": "Use sleepable context and hold usb_bus_idr_lock for serialized access. Avoid reentering registration under the lock.",
+      "lifetime": "USB core owns the registry. Protect any retained controller independently after leaving the critical section.",
+      "returns": "Exported data objects. A lookup can have no live entry and bus numbers can be reused."
+    },
+    {
+      "id": "host-hcd-buffer-pools",
+      "names": ["usb_init_pool_max", "hcd_buffer_create", "hcd_buffer_destroy", "usb_hcd_setup_local_mem"],
+      "role": "Initialize allocation size classes, construct or release HCD DMA pools, or establish a device-managed local memory pool for a controller that needs one.",
+      "context": "Set up from init or sleepable controller probe. Configure memory before transfer allocation.",
+      "lifetime": "Pools must outlive all outstanding buffers. Destroy HCD pools after flushing I/O. Local storage is tied to the controller’s system device.",
+      "returns": "Creation and local-memory setup return zero or negative errno. Initial size selection and destruction are void."
+    },
+    {
+      "id": "host-hcd-buffer",
+      "names": ["hcd_buffer_alloc", "hcd_buffer_free", "hcd_buffer_alloc_pages", "hcd_buffer_free_pages"],
+      "role": "Allocate HCD transfer storage through local memory, DMA pools, coherent DMA or CPU-only fallback as available. Page variants allocate page-oriented storage.",
+      "context": "Respect the supplied GFP mask and DMA platform restrictions. Free with interrupts enabled where required by the backend.",
+      "lifetime": "Pair each allocation with the corresponding free using identical bus or HCD, size, CPU pointer and DMA value. Finish hardware access first.",
+      "returns": "Allocation yields a CPU pointer or NULL and supplies a DMA handle where applicable. Releases are void."
+    },
+    {
+      "id": "host-hcd-link",
+      "names": ["usb_hcd_link_urb_to_ep", "usb_hcd_check_unlink_urb", "usb_hcd_unlink_urb_from_ep"],
+      "role": "Link to the endpoint list during enqueue, verify membership and record the first unlink status during dequeue, or remove from the list before giveback.",
+      "context": "HCD private lock held with interrupts disabled. The core also serializes endpoint list changes.",
+      "lifetime": "If hardware enqueue fails after linking, undo the link before dropping the lock. An accepted request requires exactly one final removal and giveback.",
+      "returns": "Link returns zero or negative errno. Unlink check returns zero, -EIDRM for missing membership or -EBUSY if cancellation is already recorded. List removal is void."
+    },
+    {
+      "id": "host-hcd-queue",
+      "names": ["usb_hcd_submit_urb", "usb_hcd_unlink_urb", "usb_hcd_synchronize_unlinks"],
+      "role": "Dispatch validated transfers through root-hub handling or the HCD enqueue path. Unlink initiates dequeue. Synchronize crosses the protected unlink lookup section.",
+      "context": "Core internal paths with caller-selected GFP for submission and IRQ-safe unlink serialization. Do not hold callback-dependent locks over dispatch.",
+      "lifetime": "Core keeps a submission reference and unwinds mappings and references on synchronous rejection. Synchronizing unlinks alone gives no completion or callback drain.",
+      "returns": "Submit returns zero or negative errno. Unlink returns -EINPROGRESS when dequeue was accepted or a negative failure. Synchronize is void."
+    },
+    {
+      "id": "host-hcd-map",
+      "names": ["usb_hcd_map_urb_for_dma", "usb_hcd_unmap_urb_setup_for_dma", "usb_hcd_unmap_urb_for_dma"],
+      "role": "Implement standard HCD DMA preparation and cleanup for control setup, linear data, scatterlists and caller-provided mappings.",
+      "context": "Map with suitable GFP during submission. Unmap must support atomic giveback. Never touch an in-flight buffer from the CPU.",
+      "lifetime": "Match each created mapping once, including rollback. Finish DMA before unmapping. Externally owned mappings remain the caller’s responsibility.",
+      "returns": "Mapping returns zero or a negative error. Unmap helpers return void."
+    },
+    {
+      "id": "host-hcd-giveback",
+      "names": ["usb_hcd_giveback_urb"],
+      "role": "Finish a submitted URB after retiring the hardware transfer and unlinking it from the endpoint. Cancellation status can override hardware status.",
+      "context": "Atomic path with HCD locks released. Completion may run directly or in a deferred bottom half.",
+      "lifetime": "Give back exactly once. Core unmaps and unanchors before the callback. The callback can reuse the URB. The HCD must stop accessing it after handoff.",
+      "returns": "Void. The callback observes the resolved status, including -EREMOTEIO for a disallowed short transfer."
+    },
+    {
+      "id": "host-hcd-endpoint",
+      "names": ["usb_hcd_flush_endpoint", "usb_hcd_disable_endpoint", "usb_hcd_reset_endpoint"],
+      "role": "Drain queued transfers, let the HCD release endpoint resources, or invoke its reset hook and restore endpoint sequence state.",
+      "context": "Flush and disable from sleepable serialized paths after excluding new submissions. Respect controller locking when invoking reset.",
+      "lifetime": "Keep the endpoint valid until drain completes. Disable after flushing. A host endpoint reset alone sends no device request.",
+      "returns": "Void. Reset can fall back to clearing host toggle state."
+    },
+    {
+      "id": "host-hcd-bandwidth",
+      "names": ["usb_hcd_alloc_bandwidth"],
+      "role": "Apply an endpoint set change for a configuration or alternate-setting transition through the HCD bandwidth hooks.",
+      "context": "Sleepable with the HCD bandwidth mutex held. Serialize configuration and interface changes and quiesce old traffic.",
+      "lifetime": "Keep both endpoint sets valid during staging. Handle failed reservations and rollback before publishing the new active configuration.",
+      "returns": "Zero if supported and accepted or if the controller requires no explicit check. Negative errno on failed transition."
+    },
+    {
+      "id": "host-hcd-irq",
+      "names": ["usb_hcd_irq", "usb_hc_died"],
+      "role": "Route an interrupt to a live, accessible HCD or report a fatal controller failure and schedule root-hub disconnection handling.",
+      "context": "IRQ-safe paths. The HCD IRQ callback must avoid sleeping and handle shared interrupts. Fatal state publication uses the root-hub lock.",
+      "lifetime": "Keep the controller valid through interrupt synchronization, pending work and normal teardown. Death notification initiates recovery without freeing the HCD.",
+      "returns": "The interrupt wrapper returns IRQ_NONE or IRQ_HANDLED. Death notification is void."
+    },
+    {
+      "id": "host-hcd-root-poll",
+      "names": ["usb_hcd_poll_rh_status", "usb_hcd_start_port_resume", "usb_hcd_end_port_resume"],
+      "role": "Poll for root-hub change bits or mark the start and end of downstream port resume to coordinate runtime PM.",
+      "context": "Polling can run in timer or controller event context. Resume markers require the bus private lock.",
+      "lifetime": "Maintain the HCD and root hub through poll and resume. Balance start and end for each port and stop polling before dismantling the root hub.",
+      "returns": "Void. Poll may complete a pending status URB or remember a change for later."
+    },
+    {
+      "id": "host-hcd-power",
+      "names": ["hcd_bus_suspend", "hcd_bus_resume", "usb_hcd_resume_root_hub", "usb_root_hub_lost_power"],
+      "role": "Suspend or resume the root bus via the HCD, request a deferred wakeup, or mark lost power so the root hub requires reset recovery.",
+      "context": "Synchronous bus transitions can sleep. Requesting root-hub resume from an interrupt queues work under the root-hub lock.",
+      "lifetime": "Keep the HCD and root hub valid through PM callbacks and pending work. Revalidate downstream state when recovering from power loss.",
+      "returns": "Bus transitions return zero or negative errno. Wake and lost-power notifications return void. PM-disabled notification stubs have no effect."
+    },
+    {
+      "id": "host-hcd-wakeup",
+      "names": ["usb_wakeup_notification", "usb_wakeup_enabled_descendants"],
+      "role": "Report a port wakeup to hub handling or query the count of wakeup-enabled descendants for PM policy.",
+      "context": "Notification may originate on a controller event path. Read descendant state during serialized PM handling.",
+      "lifetime": "Use a valid one-based port on a live hub. Wake notification can schedule later hub processing.",
+      "returns": "Notification returns void. The count is unsigned and can be zero."
+    },
+    {
+      "id": "host-hcd-toggle",
+      "names": ["usb_gettoggle", "usb_dotoggle", "usb_settoggle", "usb_endpoint_out"],
+      "role": "Read, flip or set one endpoint’s saved data toggle, or test an endpoint address for OUT.",
+      "context": "Non-sleeping. Serialize read-modify-write accesses. Toggle array index is the OUT truth value and endpoint argument is the number.",
+      "lifetime": "Core and HCD maintain the bitmap in the live device. Hardware sequence state may also need controller-specific handling.",
+      "returns": "Read returns a bit. Direction test returns a truth value. The update macros modify stored bits."
+    },
+    {
+      "id": "host-time",
+      "names": ["BitTime", "NS_TO_US", "HS_NSECS", "HS_NSECS_ISO", "HS_USECS", "HS_USECS_ISO", "usb_calc_bus_time"],
+      "role": "Compute bit-stuffed wire length or estimate transaction time including USB protocol overhead. Select the isochronous formula when applicable.",
+      "context": "Pure arithmetic on bounded byte counts, speed and direction. The function supports low, full and high speed.",
+      "lifetime": "No reservation is made. The scheduler still owns bandwidth admission.",
+      "returns": "BitTime truncates and NS_TO_US rounds up. HS macros report the named units. usb_calc_bus_time yields nanoseconds or a negative value on unsupported speed."
+    },
+    {
+      "id": "host-hub-request",
+      "names": ["HUB_CLASS_REQ"],
+      "role": "Pack request direction and type in the high byte and the request code in the low byte for root-hub class dispatch.",
+      "context": "Non-sleeping arithmetic on request fields.",
+      "lifetime": "No buffer access or request submission.",
+      "returns": "Combined integer used to select the hub operation."
+    },
+    {
+      "id": "host-hcd-monitor",
+      "names": ["usbmon_urb_submit", "usbmon_urb_submit_error", "usbmon_urb_complete", "usb_mon_register", "usb_mon_deregister"],
+      "role": "Register a global USB monitor operations table and invoke its hooks for monitored bus submissions, submission failures and completion.",
+      "context": "Serialize monitor installation and removal. Hooks run inline and can be called in atomic context.",
+      "lifetime": "Keep the table and module live while any bus can dispatch through it. Handlers borrow URB state and must copy retained observations.",
+      "returns": "Registration returns zero or -EBUSY. Dispatch and deregistration return void. Disabled monitoring builds omit dispatch work."
+    },
+    {
+      "id": "host-labels",
+      "names": ["usb_ep_type_string", "usb_speed_string", "usb_state_string"],
+      "role": "Format a transfer type, device speed or device state for diagnostics.",
+      "context": "Non-sleeping scalar lookups. Pass a valid enum or descriptor value.",
+      "lifetime": "Returned strings refer to static tables. Never release or modify them.",
+      "returns": "Readable const string. Unknown values can produce an unknown label."
+    },
+    {
+      "id": "host-interval",
+      "names": ["usb_decode_interval"],
+      "role": "Convert a descriptor’s bInterval to microseconds, accounting for transfer type, direction and device speed.",
+      "context": "Pure decode on a validated descriptor. Check exponent ranges before use.",
+      "lifetime": "Input remains borrowed. This is an interpretation of descriptor data, independent of scheduling and reservation.",
+      "returns": "Microseconds in multiples of 125 at high speed and above, or 1000 at lower speed. Zero can indicate no applicable interval."
+    },
+    {
+      "id": "host-debug-control",
+      "names": ["usb_decode_ctrl"],
+      "role": "Format setup parameters for diagnostics, including readable standard request details when recognized.",
+      "context": "Available under CONFIG_TRACING. Supply host-order setup fields and bounded writable storage.",
+      "lifetime": "The output uses caller storage. Consume it before reusing the buffer.",
+      "returns": "Returns a const string pointer for logging. It performs no transfer or protocol validation."
+    },
+    {
+      "id": "host-speed-policy",
+      "names": ["usb_get_maximum_speed", "usb_get_maximum_ssp_rate"],
+      "role": "Read the controller maximum-speed firmware property as a speed or a specific SuperSpeedPlus generation and lane count.",
+      "context": "Use in device setup with a live firmware node. A requested ceiling is independent of actual link negotiation.",
+      "lifetime": "Properties are borrowed during the query. No PHY or bandwidth resources are acquired.",
+      "returns": "Returns the matching enum. Missing or unrecognized values give USB_SPEED_UNKNOWN or USB_SSP_GEN_UNKNOWN."
+    },
+    {
+      "id": "host-of-mode",
+      "names": ["of_usb_get_dr_mode_by_phy", "of_usb_host_tpl_support", "of_usb_get_phy_mode"],
+      "role": "Resolve a PHY’s controller role, host targeted peripherals list support or interface mode from device tree.",
+      "context": "Query a stable device tree. For role lookup provide the PHY phandle's first argument, or -1 for a phandle without arguments.",
+      "lifetime": "Provide live nodes. No persistent reference or role-switch authority is returned.",
+      "returns": "The helpers return a mode enum or boolean. Missing properties or disabled OF support yield an unknown mode or false. The PHY interface-mode helper also has an unknown-mode stub without CONFIG_USB_SUPPORT."
+    },
+    {
+      "id": "host-of-otg",
+      "names": ["of_usb_update_otg_caps"],
+      "role": "Set or limit OTG revision from device tree and clear support for disabled protocols. A missing revision sets zero for legacy handling. ADP is cleared below revision 0x0200.",
+      "context": "Controller initialization, before advertising roles or starting negotiation.",
+      "lifetime": "The caller supplies writable capabilities initialized to hardware limits and keeps the node live through the update.",
+      "returns": "Zero on success or -EINVAL for missing capabilities or unsupported revision. Disabled OF helper returns zero unchanged."
+    },
+    {
+      "id": "host-of-node",
+      "names": ["usb_of_get_device_node", "usb_of_get_interface_node"],
+      "role": "Find a downstream device node by its port number or an interface child by its two reg cells in interface-number then configuration-value order.",
+      "context": "Query while the parent device and firmware topology are live. Port numbering starts at one.",
+      "lifetime": "A returned node carries a reference. Call of_node_put when finished.",
+      "returns": "Returns the first matching node, including disabled nodes, or NULL when no entry matches. The CONFIG_OF disabled stubs return NULL."
+    },
+    {
+      "id": "host-of-port",
+      "names": ["usb_of_get_connect_type", "usb_of_has_combined_node"],
+      "role": "Classify a downstream port from the hub's firmware topology or test whether a device and its sole interface share one firmware node.",
+      "context": "Use a one-based port number. The combined-node test needs parsed configuration data and requires an OF node, device class per-interface or hub, exactly one configuration and exactly one interface.",
+      "lifetime": "Caller supplies the live hub or device. These queries return no additional reference.",
+      "returns": "Port type is unknown without a graph or child reg property, unused when a described topology lacks a matching available node, hot-plug for an available graph peer, or hard-wired for an available matching child. Hard-wired takes precedence. Disabled CONFIG_OF reports unknown and false respectively."
+    },
+    {
+      "id": "host-of-companion",
+      "names": ["usb_of_get_companion_dev"],
+      "role": "Resolve the companion phandle to a platform device.",
+      "context": "Use in task context during device setup. Registration of a referenced companion may still be pending.",
+      "lifetime": "A successful result carries the device reference from platform lookup. Call put_device after use.",
+      "returns": "Referenced device pointer or NULL when absent, unregistered or OF support is disabled."
+    },
+    {
+      "id": "host-onboard",
+      "names": ["onboard_dev_create_pdevs", "onboard_dev_destroy_pdevs"],
+      "role": "Create platform devices for compatible onboard USB hardware and track them in a caller-provided list for removal.",
+      "context": "Sleepable hub setup and teardown. Initialize the list before creation and serialize changes.",
+      "lifetime": "Keep parent and list live. Destroy tracked devices on unwind and removal.",
+      "returns": "Void. Creation can skip entries. Disabled onboard support supplies empty helpers."
+    },
+    {
+      "id": "host-enumeration",
+      "names": ["usb_alloc_dev", "usb_new_device", "usb_disconnect"],
+      "role": "Construct a device object, finish enumeration of an addressed child, or synchronously disconnect the device and descendants.",
+      "context": "Hub and root-hub registration paths only. Hold the parent hub lock for child registration and removal, or usb_bus_idr_lock for root hubs. These paths sleep.",
+      "lifetime": "Allocation supplies a reference. Install the child pointer before registration and unwind failure. Disconnect clears the pointer and drops ownership. Retained external references can outlive connectivity.",
+      "returns": "Allocation returns a device or NULL. Registration returns zero or negative errno. Disconnect returns void."
+    },
+    {
+      "id": "host-configuration-cache",
+      "names": ["usb_get_configuration", "usb_destroy_configuration"],
+      "role": "Fetch, cache and parse configuration descriptors, or release parsed configuration and interface cache resources.",
+      "context": "Core enumeration or reset can sleep. Serialize replacement and removal against all active configuration users.",
+      "lifetime": "The device owns raw and parsed descriptors, including partially allocated state on errors. Hold separate cache references for consumers that can outlive the device’s own reference.",
+      "returns": "Get returns zero or negative errno. Destroy returns void."
+    },
+    {
+      "id": "host-device-state",
+      "names": ["usb_set_device_state"],
+      "role": "Update the USB state and related accounting. Marking a device detached propagates to its descendants and prevents subsequent revival of that instance.",
+      "context": "USB core and HCD path with internal spinlock serialization. A detach can race even a reader holding the device mutex.",
+      "lifetime": "Keep the device alive. A state read or a mutex alone gives no guarantee of continued physical attachment.",
+      "returns": "Void. Device state notification is independent of successful transfer completion."
+    },
+    {
+      "id": "host-ep0",
+      "names": ["usb_ep0_reinit"],
+      "role": "Disable both directions of endpoint zero and re-enable the shared default control endpoint, resetting host state.",
+      "context": "Sleepable core enumeration or reset path with EP0 serialized. Endpoint disable can flush queued requests.",
+      "lifetime": "Keep the device and its embedded endpoint valid. Coordinate address and maximum packet changes with the controller.",
+      "returns": "Void. Later control transfers determine whether the device is reachable."
+    },
+    {
+      "id": "host-tt",
+      "names": ["usb_hub_clear_tt_buffer"],
+      "role": "Request clearing stale split-transaction translator state on the upstream high-speed hub following control or bulk transfer errors.",
+      "context": "Atomic-safe HCD entry. The hub processes the queued control operation from work context.",
+      "lifetime": "Use a valid URB with an associated translator. Keep associated endpoint and HCD state available for the clear-completion path.",
+      "returns": "Zero on queuing or negative errno such as -ENOMEM. Queuing does not guarantee the hub accepted the actual clear."
+    },
+    {
+      "id": "host-ehset",
+      "names": ["ehset_single_step_set_feature"],
+      "role": "Invoke a host controller’s electrical compliance test for a root-hub child using separate control transfer stages.",
+      "context": "Dedicated test mode only. Task context with a long inter-stage sleep and bounded completion waits. Keep normal traffic quiescent.",
+      "lifetime": "Use a valid one-based port and an HCD implementing the single-step hook. Preserve the child and controller for the full operation.",
+      "returns": "Returns test submission or completion status, including errors for a missing child or failed allocation."
+    },
+    {
+      "id": "host-ehci-fields",
+      "names": ["HC_LENGTH", "HC_VERSION", "HCS_DEBUG_PORT", "HCS_INDICATOR", "HCS_N_CC", "HCS_N_PCC", "HCS_PORTROUTED", "HCS_PPC", "HCS_N_PORTS", "HCC_32FRAME_PERIODIC_LIST", "HCC_PER_PORT_CHANGE_EVENT", "HCC_LPM", "HCC_HW_PREFETCH", "HCC_EXT_CAPS", "HCC_ISOC_CACHE", "HCC_ISOC_THRES", "HCC_CANPARK", "HCC_PGM_FRAMELISTLEN", "HCC_64BIT_ADDR", "CMD_PARK_CNT", "PORT_TEST", "PORT_USB11"],
+      "role": "Extract EHCI capability, version, companion, routing and feature fields or interpret command and port values. PORT_TEST encodes a test selector.",
+      "context": "Pure macros on a CPU-order register snapshot or selector. Use the HCD accessor for MMIO and account for controller endianness.",
+      "lifetime": "No register access or controller ownership is implied. Preserve change-bit write semantics on any subsequent MMIO.",
+      "returns": "Masked bits, shifted numeric fields or a truth value. PORT_TEST places the low nibble at bit 16."
+    },
+    {
+      "id": "host-c67x00-sie",
+      "names": ["c67x00_sie_config"],
+      "role": "Extract a serial interface engine role from the C67X00 platform configuration.",
+      "context": "Integer macro. Supply a valid zero-based engine index.",
+      "lifetime": "Platform configuration remains caller-owned.",
+      "returns": "Two-bit role field from the selected four-bit slot."
+    },
+    {
+      "id": "host-debug-fields",
+      "names": ["DBGP_ERRCODE", "DBGP_LEN", "DBGP_PID_GET", "DBGP_PID_SET", "DBGP_EPADDR"],
+      "role": "Decode EHCI debug-port error, length and PID fields or pack packet IDs and the device and endpoint address.",
+      "context": "Integer macros. Supply width-checked inputs and separately perform MMIO access.",
+      "lifetime": "No console ownership, pointer retention or transfer is involved.",
+      "returns": "Numeric field or combined register value. Packing does not validate field widths."
+    },
+    {
+      "id": "host-ehci-debug",
+      "names": ["early_dbgp_init", "dbgp_reset_prep", "dbgp_external_startup", "xen_dbgp_reset_prep", "xen_dbgp_external_startup"],
+      "role": "Set up the early EHCI debug console or coordinate controller reset and restart with active debug users and Xen.",
+      "context": "Boot initialization or serialized HCD reset. Respect existing ownership before changing port registers. The wrappers can call Xen hypervisor operations.",
+      "lifetime": "Early mappings and debug ownership belong to the console or hypervisor. Check whether reset preparation requires preserving debug activity.",
+      "returns": "Early init returns zero or -1. Preparation can return nonzero for continued use. Xen helpers propagate hypercall results. Without Xen the prepare and startup stubs return 1 and -1 respectively."
+    },
+    {
+      "id": "host-xhci-debug",
+      "names": ["early_xdbc_parse_parameter", "early_xdbc_setup_hardware", "early_xdbc_register_console"],
+      "role": "Select an xHCI debug capability from early boot parameters, set up its hardware and register the console.",
+      "context": "Initialization-only code before normal controller operation. Follow the early console ordering and enabled Kconfig path.",
+      "lifetime": "The boot console owns its mappings and buffers. Do not call discarded init functions later.",
+      "returns": "Parsing and setup return zero or negative errno. Registration is void. Disabled setup returns -ENODEV and registration has no effect."
+    },
+    {
+      "id": "host-debug-root",
+      "names": ["usb_debug_root"],
+      "role": "USB common debugfs directory shared as the parent for diagnostic entries.",
+      "context": "Create and remove entries from sleepable lifecycle paths. Debugfs can be disabled or unavailable.",
+      "lifetime": "The common USB module owns the directory. Consumers remove their own children and synchronize file users before releasing backing state.",
+      "returns": "Exported dentry pointer. Debugfs errors are possible. No stable userspace protocol is implied."
+    },
+    {
+      "id": "host-routing-lock",
+      "names": ["ehci_cf_port_reset_rwsem"],
+      "role": "Coordinate EHCI configuration-flag writes with port resets on companion controllers.",
+      "context": "Sleepable reader-writer semaphore. The configuration-flag switch takes the write side and affected reset paths use the read side.",
+      "lifetime": "USB core owns the global semaphore. Hold the appropriate side through the protected transition and release on every exit.",
+      "returns": "Exported synchronization object."
+    },
+    {
+      "id": "host-hub-phy-lookup",
+      "names": ["usb_phy_roothub_alloc", "usb_phy_roothub_alloc_usb3_phy"],
+      "role": "Collect generic PHY handles for a root hub. A numbered list supports traditional firmware. Named USB2 and USB3 PHYs can serve separate logical root hubs.",
+      "context": "Sleepable controller probe using device-tree PHY lookup.",
+      "lifetime": "The controller’s device-managed resources own the collection. Initialization and power sequencing are separate steps.",
+      "returns": "Returns a collection, NULL for absent or inapplicable PHYs, or an error pointer for reported failures. Check IS_ERR before using the result."
+    },
+    {
+      "id": "host-hub-phy-power",
+      "names": ["usb_phy_roothub_init", "usb_phy_roothub_exit", "usb_phy_roothub_power_on", "usb_phy_roothub_power_off"],
+      "role": "Initialize or power the collection and unwind completed steps if a later PHY fails. The off path visits PHYs in reverse order.",
+      "context": "Sleepable controller setup, unwind or teardown. Serialize with controller PM.",
+      "lifetime": "Initialize before power-on. Pair successful levels with power-off and exit before releasing device-managed resources. NULL denotes no work.",
+      "returns": "Power-off is void. Other calls return zero or an error from the PHY operations."
+    },
+    {
+      "id": "host-hub-phy-parameters",
+      "names": ["usb_phy_roothub_set_mode", "usb_phy_roothub_calibrate", "usb_phy_roothub_notify_connect", "usb_phy_roothub_notify_disconnect"],
+      "role": "Apply controller mode, calibration or port connect and disconnect indications to each PHY.",
+      "context": "Allow sleeping PHY provider operations and serialize topology and mode changes.",
+      "lifetime": "Keep the collection and provider resources live. Earlier PHY operations can remain applied when a later element fails.",
+      "returns": "Zero for success or absent collection. Otherwise the first reported error."
+    },
+    {
+      "id": "host-hub-phy-pm",
+      "names": ["usb_phy_roothub_suspend", "usb_phy_roothub_resume"],
+      "role": "Suspend powers off the collection and exits PHYs only if the controller cannot wake the system. Resume restores initialization when needed and powers on.",
+      "context": "Sleepable PM callbacks with a consistent controller wakeup policy.",
+      "lifetime": "Preserve collection and controller across suspend. Failed power-on rolls back initialization performed by resume.",
+      "returns": "Zero or a reported initialization, exit or power-on error."
+    },
+    {
+      "id": "host-hcd-method-tables",
+      "names": ["ehci_init_driver", "ohci_init_driver", "xhci_init_driver"],
+      "role": "Copy the native controller driver template into a caller-supplied hc_driver and apply the supported controller-specific overrides and private storage sizing.",
+      "context": "Initialize once before exposing any controller instance. Avoid changes after registration.",
+      "lifetime": "Keep the completed method table and overrides’ implementation code available to every attached controller.",
+      "returns": "Void. Controller allocation and registration report their own failures later."
+    },
+    {
+      "id": "host-ehci-ready",
+      "names": ["ehci_handshake", "ehci_reset"],
+      "role": "Poll a masked MMIO value with a microsecond budget or reset the EHCI controller with the hardware-specific handshake.",
+      "context": "Polling is non-sleeping. Serialize reset with controller state and quiesce schedules before changing hardware.",
+      "lifetime": "Require live MMIO and power, respecting controller byte order. Reestablish controller and schedule state after reset.",
+      "returns": "Handshake returns zero, -ETIMEDOUT or -ENODEV when the register reads all ones. Reset propagates a handshake failure."
+    },
+    {
+      "id": "host-ehci-setup",
+      "names": ["ehci_setup"],
+      "role": "Establish EHCI controller state, halt and reset as required, and prepare the native scheduling machinery.",
+      "context": "Sleepable HCD setup callback after register mapping and power-up.",
+      "lifetime": "Keep controller-private storage, memory pools and MMIO valid. On setup failure follow the HCD unwind path.",
+      "returns": "Zero or a negative setup error."
+    },
+    {
+      "id": "host-ehci-pm",
+      "names": ["ehci_suspend", "ehci_resume", "ehci_adjust_port_wakeup_flags"],
+      "role": "Configure wake bits and controller accessibility across suspend and resume. Resume can detect or force loss-of-power recovery and reset the HCD.",
+      "context": "Task context with serialized PM and a suspended root bus. Routines manage controller locks internally and can sleep.",
+      "lifetime": "Retain controller and port state. Account for root-hub lost-power notification on the reset path.",
+      "returns": "Suspend returns zero or -EBUSY. Resume returns one when reinitialization occurred and zero on the no-reset path, including a dead controller. Wake adjustment is void."
+    },
+    {
+      "id": "host-ohci-private",
+      "names": ["hcd_to_ohci", "ohci_to_hcd"],
+      "role": "Convert between a USB HCD and the OHCI controller state stored at the start of its private area.",
+      "context": "Inline pointer arithmetic. Use only with the native OHCI private layout. The conversion neither tests hardware accessibility nor acquires the controller lock.",
+      "lifetime": "The result borrows storage from the same live HCD. The caller must preserve its lifetime and synchronize access to controller fields.",
+      "returns": "Pointer into or back to the containing allocation. No error or type checking."
+    },
+    {
+      "id": "host-ohci-state",
+      "names": ["ohci_setup", "ohci_restart"],
+      "role": "Initialize the OHCI engine or reinitialize the controller and schedules after an interruption such as lost power.",
+      "context": "Sleepable serialized HCD setup or recovery. The restart path uses the private lock for queue changes.",
+      "lifetime": "Keep HCD memory and MMIO valid and provide for cleanup of interrupted requests. Do not expose stale transfer descriptors after restart.",
+      "returns": "Zero or a negative initialization or run failure."
+    },
+    {
+      "id": "host-ohci-pm",
+      "names": ["ohci_suspend", "ohci_resume"],
+      "role": "Coordinate controller accessibility, interrupt synchronization and root hub resume around OHCI power transitions.",
+      "context": "Thread context after bus suspension or during the matching wake transition. These routines take the OHCI lock internally.",
+      "lifetime": "Keep the registered HCD alive. Restore platform resources before resume and supply the hibernation indication.",
+      "returns": "Suspend reports zero or an error including a wakeup race. Resume returns zero in this implementation."
+    },
+    {
+      "id": "host-hub-status",
+      "names": ["ohci_hub_status_data"],
+      "role": "Build the root-hub change bitmap for connected OHCI ports and the hub itself.",
+      "context": "Atomic-safe timer or interrupt polling path. The implementation uses the OHCI spinlock with IRQ state saved.",
+      "lifetime": "Keep MMIO accessible and supply a writable bitmap sized for the hub and its ports. Core consumes it synchronously.",
+      "returns": "Zero for no reported change, otherwise the number of bitmap bytes."
+    },
+    {
+      "id": "host-hub-control",
+      "names": ["ehci_hub_control", "ohci_hub_control", "xhci_hub_control"],
+      "role": "Handle the virtual root hub’s class requests including port status, feature operations and descriptors in the selected host controller.",
+      "context": "Synchronous root-hub control in task context. Implementations can take controller locks internally and some paths drop locks around required delays.",
+      "lifetime": "Caller supplies valid request fields, an appropriately sized buffer and a live HCD. Respect one-based port numbering and controller-specific status and change-bit rules.",
+      "returns": "Normal success uses zero. Unsupported or invalid requests can give -EPIPE. Account for additional controller errors and requests with special length conventions."
+    },
+    {
+      "id": "host-amd-detection",
+      "names": ["usb_hcd_amd_remote_wakeup_quirk", "usb_hcd_amd_resume_bug", "usb_amd_hang_symptom_quirk", "usb_amd_prefetch_quirk", "usb_amd_quirk_pll_check", "usb_amd_dev_put"],
+      "role": "Query chipset-specific remote wake, hang, SB800 prefetch or PLL workarounds. The resume predicate combines wake detection with HCD flags.",
+      "context": "Use during serialized PCI discovery and controller setup. Shared chipset discovery and release use internal spinlock protection.",
+      "lifetime": "The detector caches PCI references with a shared probe count. Coordinate usb_amd_dev_put with acquired chipset users so final release occurs after all quirk users finish.",
+      "returns": "Predicates yield boolean or zero and one. The disabled resume helper returns false. Release returns void."
+    },
+    {
+      "id": "host-amd-pll",
+      "names": ["usb_amd_quirk_pll_disable", "usb_amd_quirk_pll_enable", "sb800_prefetch"],
+      "role": "Apply the chipset PLL workaround for isochronous traffic or toggle SB800 prefetch through PCI configuration.",
+      "context": "Use only for the detected chipset. The PLL path serializes shared counters and register changes. Coordinate prefetch changes at the controller.",
+      "lifetime": "Balance PLL transitions for isochronous users. Keep discovered chipset devices and the applicable controller live until restoration.",
+      "returns": "Void. The shared PLL operation can defer a hardware transition until the first or last user."
+    },
+    {
+      "id": "host-amd-port",
+      "names": ["usb_amd_pt_check_port"],
+      "role": "Check the AMD Promontory per-port PCI workaround state.",
+      "context": "Controller setup or port handling with a valid PCI device and supported port index.",
+      "lifetime": "Borrows the PCI device during register lookup. Avoid applying the result to an unrelated controller or port.",
+      "returns": "Boolean extracted from the applicable platform register or false for unsupported cases."
+    },
+    {
+      "id": "host-pci-quirks",
+      "names": ["usb_asmedia_modifyflowcontrol", "usb_enable_intel_xhci_ports", "usb_disable_xhci_ports"],
+      "role": "Apply the ASMedia flow-control sequence or switch affected Intel USB port routing and SuperSpeed enablement through PCI configuration.",
+      "context": "Serialized PCI quirk, setup or shutdown paths on matching hardware only. Coordinate routing with any companion controller.",
+      "lifetime": "Keep the PCI functions accessible throughout. Routing changes can disconnect an existing device path and affect the whole controller.",
+      "returns": "Void. No per-port completion or device enumeration result is returned."
+    },
+    {
+      "id": "host-uhci-reset",
+      "names": ["uhci_reset_hc", "uhci_check_and_reset_hc"],
+      "role": "Reset a UHCI controller at its I/O base or first check its legacy, interrupt and command state to decide whether reset is needed.",
+      "context": "Platform or PCI handoff with exclusive hardware control. Quiesce active traffic before resetting.",
+      "lifetime": "Keep the PCI device and port resources accessible and reinitialize any invalidated schedule before use.",
+      "returns": "Reset returns void. The conditional helper returns one when it performed the reset and zero when no reset was necessary."
+    },
+    {
+      "id": "host-sl811",
+      "names": ["sl811h_driver"],
+      "role": "Platform driver object for the SL811 host controller, reused by bus-specific attachment code.",
+      "context": "Register and remove devices through the platform driver lifecycle from task context.",
+      "lifetime": "The exporting module owns the driver descriptor. Supply the required resources and keep them valid through removal.",
+      "returns": "Exported object. Probe and registration report errors through the driver core."
+    },
+    {
+      "id": "host-xhci-pci",
+      "names": ["xhci_pci_common_probe", "xhci_pci_remove"],
+      "role": "Set up the xHCI PCI function including applicable reset resources, quirks and primary and shared buses. Remove tears down the active HCDs.",
+      "context": "Sleepable PCI binding and removal. Respect the PCI core and companion-controller lifecycle.",
+      "lifetime": "Successful probe keeps controller resources and any shared bus references until removal. Unwind failed initialization before exposing clients.",
+      "returns": "Probe returns zero or a negative resource or registration error. Removal is void."
+    },
+    {
+      "id": "host-xhci-platform",
+      "names": ["xhci_plat_probe", "xhci_plat_remove", "xhci_plat_pm_ops"],
+      "role": "Integrate the platform controller, its DMA system device, matched quirks, clocks, interrupts, resets and root buses. The exported PM table drives platform suspend and resume.",
+      "context": "Sleepable platform probe and teardown. Use the PM callbacks through the device core at their corresponding stages.",
+      "lifetime": "Retain device and matched controller data and balance each successful registration with removal. The PM table has static storage.",
+      "returns": "Probe returns zero or a negative error. Removal returns void. The PM object is a method table."
+    },
+    {
+      "id": "host-xhci-setup",
+      "names": ["xhci_gen_setup", "xhci_ext_cap_init"],
+      "role": "Initialize common xHCI hardware and capability state, apply the supplied quirks and discover supported extended capabilities. Extended capability setup may register an Intel role-switch platform device.",
+      "context": "Serialized probe or reset with mapped registers. Setup can allocate and sleep.",
+      "lifetime": "Keep the parent, MMIO and controller-private storage live. Primary and shared buses coordinate setup of the same physical controller.",
+      "returns": "Each returns zero or a negative initialization error."
+    },
+    {
+      "id": "host-xhci-run",
+      "names": ["xhci_run", "xhci_stop", "xhci_shutdown"],
+      "role": "Start an xHCI host bus, stop operation and release scheduling resources, or quiesce hardware for system shutdown.",
+      "context": "Controller lifecycle callbacks in serialized task context. The stop path uses a mutex and the controller spinlock.",
+      "lifetime": "Preserve controller state until both logical buses, IRQs and outstanding requests have been retired. Shutdown and driver removal have distinct lifetimes.",
+      "returns": "Run returns zero or negative errno. Stop and shutdown return void."
+    },
+    {
+      "id": "host-xhci-pm",
+      "names": ["xhci_suspend", "xhci_resume"],
+      "role": "Save controller state and suspend hardware, or restore state and recover from a forced or required reinitialization.",
+      "context": "Sleepable controller PM after suspending the root buses. Allow internal locking and bounded hardware waits.",
+      "lifetime": "Keep mapped registers, controller state and both logical buses coherent across the transition. Revalidate downstream state after a reset.",
+      "returns": "Zero on success or negative errno including -ETIMEDOUT for a failed hardware transition."
+    },
+    {
+      "id": "host-xhci-msi",
+      "names": ["xhci_msi_irq"],
+      "role": "Forward a PCI message-signaled interrupt to the xHCI event handler.",
+      "context": "Hard IRQ entry with the registered USB HCD as the handler cookie. Do not sleep.",
+      "lifetime": "Keep event-ring and HCD memory valid until IRQ sources are disabled and handlers synchronized.",
+      "returns": "Returns the underlying xHCI irqreturn_t disposition."
+    },
+    {
+      "id": "host-xhci-portsc",
+      "names": ["xhci_portsc_readl", "xhci_portsc_writel", "xhci_port_state_to_neutral"],
+      "role": "Read or write a port status register, or construct a neutral starting value preserving only the controller’s read-only and read-write-sticky fields.",
+      "context": "Use valid powered MMIO and the appropriate HCD port lock. Explicitly select any change acknowledgements before writing.",
+      "lifetime": "The port object borrows the controller’s register map. The accessor does not confer power or locking guarantees.",
+      "returns": "Read and conversion return 32-bit values. Write returns void."
+    },
+    {
+      "id": "host-xhci-context",
+      "names": ["xhci_get_endpoint_index", "xhci_get_ep_ctx"],
+      "role": "Translate a descriptor to the zero-based virtual endpoint index or address its context within an input or output context container.",
+      "context": "Non-sleeping calculation. Supply a valid endpoint and a correctly sized context for the current HCD.",
+      "lifetime": "Keep the context allocation stable. Coordinate CPU access to controller-owned DMA memory before reading or modifying fields.",
+      "returns": "Control index is twice the endpoint number. Other endpoints use twice the number minus one for OUT and twice the number for IN. Context pointers borrow the containing allocation."
+    },
+    {
+      "id": "host-xhci-ring",
+      "names": ["xhci_initialize_ring_info"],
+      "role": "Initialize software enqueue and dequeue positions, cycle state and ring accounting for an existing xHCI ring.",
+      "context": "Serialize against the command, event or transfer path using the ring. Provide allocated segments first.",
+      "lifetime": "The ring owner retains the segments and must separately synchronize hardware-visible state. Never reset live accounting under another producer.",
+      "returns": "Void."
+    },
+    {
+      "id": "host-xhci-reconfigure",
+      "names": ["xhci_add_endpoint", "xhci_drop_endpoint", "xhci_check_bandwidth", "xhci_reset_bandwidth"],
+      "role": "Stage endpoint changes in the input context, apply the configuration with the controller bandwidth check or unwind staged resources.",
+      "context": "Serialized sleepable HCD configuration path under the bandwidth mutex. Drain incompatible traffic before staging.",
+      "lifetime": "Keep endpoint, slot and context storage stable until commit or rollback. Staged additions can allocate transfer rings.",
+      "returns": "Add, drop and check return zero or negative errors. Zero can also mean no change was needed. Reset is void."
+    },
+    {
+      "id": "host-xhci-stop-endpoint",
+      "names": ["xhci_stop_endpoint_sync"],
+      "role": "Queue a synchronous xHCI Stop Endpoint command for a running endpoint without running the usual stop completion handler's transfer-ring cleanup.",
+      "context": "Sleepable even with a restrictive allocation mask. The helper takes the xHCI lock to queue the command and drops it before waiting.",
+      "lifetime": "Keep virtual endpoint and controller live and prevent new producers from racing shutdown. Command completion must be able to run.",
+      "returns": "Returns -ENOMEM for command allocation, -ENODEV without a running endpoint ring, a command queue error, or -ETIME for command abort or command-ring stop. Otherwise returns zero, including on a context-state error."
+    },
+    {
+      "id": "host-xhci-hub-update",
+      "names": ["xhci_update_hub_device"],
+      "role": "Tell xHCI about a downstream hub, including port and transaction translator information in its slot context.",
+      "context": "Hub setup with a valid device slot and allocation flags. The command path may wait for the controller.",
+      "lifetime": "Keep the configured hub and context alive through the command. The virtual root hub needs no corresponding device command.",
+      "returns": "Zero or negative errno for invalid state, allocation or command failure."
+    },
+    {
+      "id": "host-xhci-interrupter",
+      "names": ["xhci_create_secondary_interrupter", "xhci_remove_secondary_interrupter"],
+      "role": "Reserve a secondary interrupter and event ring, selecting a free index if requested, or detach and release them.",
+      "context": "Use task context. Allocation can sleep and controller registration changes take the xHCI lock.",
+      "lifetime": "Retain the controller and stop users and event production before release. The index and event-ring storage cease to belong to the client on removal.",
+      "returns": "Creation returns the interrupter pointer or NULL when unavailable. Removal returns void."
+    },
+    {
+      "id": "host-xhci-debug-trace",
+      "names": ["xhci_dbg_trace"],
+      "role": "Format a controller debug message and invoke the selected trace hook with a va_format argument.",
+      "context": "Can run in atomic controller paths. The trace hook must obey caller context and consume arguments synchronously.",
+      "lifetime": "All formatting state is borrowed only for this call. Keep HCD state and hook implementation valid.",
+      "returns": "Void. No delivery guarantee for disabled tracing."
+    },
+    {
+      "id": "host-sideband",
+      "names": ["xhci_sideband_register", "xhci_sideband_unregister"],
+      "role": "Register a vendor sideband client for an xHCI virtual device or release it with its endpoints and optional interrupter.",
+      "context": "Use sleepable context and a valid slot on an xHCI HCD. Registration checks slot exclusivity under the controller spinlock. Unregister takes the sideband mutex and removes the slot association under the controller spinlock.",
+      "lifetime": "The handle borrows the associated interface and client callback. Keep them live through teardown. Stop external ring users before unregister, which frees the handle.",
+      "returns": "Returns a handle or NULL, including for unsupported type, absent slot, prior registration or allocation failure. Unregister is void."
+    },
+    {
+      "id": "host-sideband-endpoint",
+      "names": ["xhci_sideband_add_endpoint", "xhci_sideband_stop_endpoint", "xhci_sideband_remove_endpoint"],
+      "role": "Associate an already configured endpoint with a sideband client, request a synchronous stop or relinquish the endpoint.",
+      "context": "Use sleepable context with a stable sideband and xHCI slot. Add and remove take the sideband mutex. Serialize stop against membership, ring and sideband lifetime changes before calling it.",
+      "lifetime": "Add marks the endpoint available for sideband access. Stop waits for the command without running normal stop completion cleanup. Remove attempts a stop and drops membership even if the stop reports an error. End client access before removal.",
+      "returns": "Add returns zero, -ENODEV for no virtual device, -EINVAL for streams, or -EBUSY for an owned endpoint. Remove returns zero or -ENODEV for an unowned endpoint. Stop returns -EINVAL for an unowned endpoint or the xhci_stop_endpoint_sync result."
+    },
+    {
+      "id": "host-sideband-buffers",
+      "names": ["xhci_sideband_get_endpoint_buffer", "xhci_sideband_get_event_buffer"],
+      "role": "Build a scatter/gather description of an added endpoint’s transfer ring or the secondary interrupter’s event ring.",
+      "context": "Sleepable allocation. Establish endpoint or interrupter ownership before lookup and serialize access against destruction.",
+      "lifetime": "Free the scatterlist contents with sg_free_table and the wrapper with kfree. Ring pages are borrowed from xHCI without a pin. The first SG entry carries the ring's xHCI IOVA. Any client-side DMA mapping is separate.",
+      "returns": "Returns an allocated sg_table or NULL for absent resources or allocation failure."
+    },
+    {
+      "id": "host-sideband-ring-release",
+      "names": ["xhci_sideband_notify_ep_ring_free"],
+      "role": "Synchronously notify the sideband client just before the xHCI device-reset path frees a sideband non-EP0 transfer ring.",
+      "context": "Runs inline during reset. Coordinate other endpoint or device teardown separately.",
+      "lifetime": "The event is borrowed only for the callback. The client must retire access to the affected ring before it is freed.",
+      "returns": "Returns void. The callback's integer result is ignored. The disabled CONFIG_USB_XHCI_SIDEBAND stub is a no-op."
+    },
+    {
+      "id": "host-sideband-interrupter",
+      "names": ["xhci_sideband_create_interrupter", "xhci_sideband_remove_interrupter", "xhci_sideband_interrupter_id"],
+      "role": "Manage a sideband client’s secondary interrupter and retrieve the transfer event target index.",
+      "context": "Create and remove in task context under the sideband mutex. Pass intr_num zero to select a free secondary index. ID lookup takes no lock, so serialize it against removal.",
+      "lifetime": "Arrange the interrupts or event consumption required by the client. Cease targeting the interrupter before removal and release all event-ring views.",
+      "returns": "Create returns zero, -ENODEV for missing controller or virtual device, -EBUSY if already created, or -ENOMEM if the requested interrupter is unavailable or allocation fails. Remove returns void and ID lookup returns the index or -ENODEV."
+    },
+    {
+      "id": "host-sideband-check",
+      "names": ["xhci_sideband_check"],
+      "role": "Query root-hub and descendant offload usage for PM decisions.",
+      "context": "Sleepable. Locks the root USB device and recursively checks children. Gate offload PM updates on the root hub and its descendants before checking for a stable result.",
+      "lifetime": "The result is a snapshot of active use. Preserve the HCD and its root hub for the whole traversal.",
+      "returns": "Returns true when offload use is detected and false otherwise. The disabled CONFIG_USB_XHCI_SIDEBAND stub returns false."
+    },
+    {
+      "id": "host-usb4-bus",
+      "names": ["tb_bus_type"],
+      "role": "Thunderbolt bus descriptor used to match USB4 and Thunderbolt domain objects and drivers.",
+      "context": "Core bus initialization and serialized driver-model operations. Use the framework’s registration functions for service drivers.",
+      "lifetime": "Static storage in the Thunderbolt subsystem. Keep the provider registered and retain references to devices discovered through the bus.",
+      "returns": "A bus descriptor. A header declaration alone gives no loadable-module linkage."
+    },
+    {
+      "id": "host-early-console",
+      "names": ["early_dbgp_console"],
+      "role": "Console object for the early EHCI USB debug port.",
+      "context": "CONFIG_EARLY_PRINTK_DBGP early console initialization. Serialize the handoff with controller reset and subsequent console use.",
+      "lifetime": "Console code owns the static descriptor, debug registers and registration lifetime.",
+      "returns": "A console descriptor used by the boot console machinery."
+    },
+    {
+      "id": "host-kill-waiters",
+      "names": ["usb_kill_urb_queue"],
+      "role": "Internal wait queue for blocking URB cancellation and giveback.",
+      "context": "Wait from sleepable cancellation code. Completion can signal waiters in atomic context.",
+      "lifetime": "The controller core owns this shared queue. Use the kill or poison helpers to track a particular URB and preserve the required memory ordering.",
+      "returns": "A shared wait-queue object. A wakeup alone does not identify which URB finished."
+    },
+    {
+      "id": "host-monitor-table",
+      "names": ["mon_ops"],
+      "role": "Current USB monitor operation table pointer used by inline dispatch when monitoring is enabled.",
+      "context": "Read on transfer hot paths. Serialize registration and teardown through the monitor framework.",
+      "lifetime": "The registered monitor owns the underlying table. Stop bus dispatch and synchronize users before retiring its implementation.",
+      "returns": "A borrowed pointer which is NULL when no monitor is registered."
+    },
+    {
+      "id": "host-serial-objects",
+      "names": ["usb_serial_bus_type", "usb_serial_tty_driver"],
+      "role": "USB serial port bus descriptor and pointer to the USB serial core’s shared TTY driver.",
+      "context": "Access through serialized serial driver registration, port and TTY lifecycle paths.",
+      "lifetime": "The serial core owns both. Hold independent port and module references for delayed work.",
+      "returns": "The bus is a static object. The TTY pointer is usable only during the registered core lifetime."
+    },
+    {
+      "id": "host-storage-table",
+      "names": ["usb_storage_usb_ids"],
+      "role": "USB storage ID table generated from the unusual-device list and ordinary storage interface matches. Also used for module aliases.",
+      "context": "Static matching during enumeration and probe. Apply the storage driver’s quirk and transport selection rules separately.",
+      "lifetime": "Storage core owns the table and matched entries. Matching alone grants no interface ownership.",
+      "returns": "An array of usb_device_id entries ending in a sentinel."
+    },
+    {
+      "id": "host-tracepoints",
+      "names": ["xhci_dbg_init", "xhci_dbg_quirks"],
+      "role": "xHCI trace events carry formatted initialization and controller quirk messages.",
+      "context": "Tracing callbacks inherit the event site context. Use tracing interfaces and avoid sleeping in atomic emission paths.",
+      "lifetime": "Formatting arguments are borrowed for the call. Unregister and synchronize any probe before releasing its state.",
+      "returns": "GPL tracepoint export sites, with configuration-dependent generated symbols. The event names have no direct C call result."
+    }
+  ]
+}

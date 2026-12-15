@@ -11,15 +11,24 @@ inductive ManagedResource where
   | mmioMapping (bytes : Nat)
   | registeredOps (table : List Callback)
 
+inductive DmaOwner where
+  | cpu | device | done
+  deriving DecidableEq
+
+structure DmaSlot where
+  owner : DmaOwner := .cpu
+  word : Nat := 0
+
 structure KernelState (State : Type) where
   hardware : State
   resources : List ManagedResource
   lock : LockState
+  dma : DmaSlot := {}
 
-def detached (hw : State) : KernelState State := ⟨hw, [], .uninitialized⟩
+def detached (hw : State) : KernelState State := ⟨hw, [], .uninitialized, {}⟩
 
 def live (table : List Callback) (hw : State) (bytes : Nat) : KernelState State :=
-  ⟨hw, [.registeredOps table, .mmioMapping bytes, .privateState], .idle⟩
+  ⟨hw, [.registeredOps table, .mmioMapping bytes, .privateState], .idle, {}⟩
 
 def withHardware (s : KernelState State) (hw : State) : KernelState State :=
   { s with hardware := hw }
@@ -108,6 +117,7 @@ def dispatchProbe (sub : PlatformDriver) (env : ProbeEnv) (hw : State) : ProbeRe
   runProbe sub env defaultProbe (detached hw)
 
 def dispatchRemove (s : KernelState State) : Option (KernelState State × List ManagedResource) :=
+  if s.dma.owner = .device then none else
   (registered s).map fun _ => releaseDevres s
 
 def acquire (s : KernelState State) : Option (KernelState State) :=

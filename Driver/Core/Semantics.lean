@@ -6,6 +6,9 @@ inductive Event where
   | lock
   | readl (offset : Nat)
   | writel (offset value : Nat)
+  | dmaWrite (value : Nat)
+  | dmaWmb | dmaRmb
+  | dmaRead (value : Nat)
   | unlock
 
 inductive Control where
@@ -38,10 +41,32 @@ def repeatRun (step : KernelState State → Locals → Option (Outcome State)) :
   | 0, s, vs => some (finish s vs .next [])
   | n + 1, s, vs => thenRun (step s vs) (repeatRun step n)
 
+def dmaBusy (s : KernelState State) (vs : Locals) : Outcome State :=
+  finish s vs (.returned (errorCode .again)) []
+
+def publish (s : KernelState State) (vs : Locals) (v : Nat) : Outcome State :=
+  if s.dma.owner = .cpu then
+    finish { s with dma := ⟨.device, v⟩ } vs .next [.dmaWrite v, .dmaWmb]
+  else dmaBusy s vs
+
+def retire (s : KernelState State) (vs : Locals) : Outcome State :=
+  if s.dma.owner = .device then
+    finish { s with dma.owner := .done } vs .next []
+  else dmaBusy s vs
+
+def consume (s : KernelState State) (vs : Locals) (slot : Nat) : Outcome State :=
+  if s.dma.owner = .done then
+    finish { s with dma.owner := .cpu } (store vs slot s.dma.word) .next
+      [.dmaRmb, .dmaRead s.dma.word]
+  else dmaBusy s vs
+
 def run (dev : MmioDevice State) : Stmt → KernelState State → Locals → Option (Outcome State)
   | .skip, s, vs => some (finish s vs .next [])
   | .seq first next, s, vs => thenRun (run dev first s vs) (run dev next)
   | .assign slot value, s, vs => some (finish s (store vs slot (eval vs value)) .next [])
+  | .dmaPublish value, s, vs => some (publish s vs (eval vs value))
+  | .dmaComplete, s, vs => some (retire s vs)
+  | .dmaConsume slot, s, vs => some (consume s vs slot)
   | .load slot offset, s, vs =>
     let ofs := eval vs offset
     (readl dev s ofs).map fun (v, current) => finish current (store vs slot v) .next [.readl ofs]

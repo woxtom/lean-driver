@@ -1,6 +1,13 @@
 import Driver.Linux.Platform
+import Driver.Subsystems.Rtc
 
 namespace Driver.Linux.Rtc
+
+open Driver.Rtc
+
+private def coreName : RtcOp → String
+  | .readTime => "read_time_core"
+  | .setTime => "set_time_core"
 
 private def abi : String :=
 r#"static int lean_read_time(struct device *dev, struct rtc_time *tm)
@@ -43,12 +50,12 @@ static int lean_register(struct device *dev, struct lean_device *d)
 
 "#
 
-def binding (mmioBytes : Nat) (rtcRead rtcSet : Callback) : Binding where
+def binding (mmioBytes : Nat) (body : RtcOp → Stmt) : Binding where
   driverName := "pl031-rtc"
   compatible := "lean-demo,pl031-rtc"
   description := "Lean PL031 RTC"
   mmioBytes := mmioBytes
-  callbacks := [⟨"read_time_core", rtcRead⟩, ⟨"set_time_core", rtcSet⟩]
+  callbacks := RtcOp.all.map fun op => ⟨coreName op, ⟨op.argc, none, body op⟩⟩
   extraHeaders := ["linux/rtc.h"]
   extraMembers := []
   abiDefinitions := abi

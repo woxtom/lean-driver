@@ -1,6 +1,16 @@
 import Driver.Linux.Platform
+import Driver.Subsystems.Uart
 
 namespace Driver.Linux.Uart
+
+open Driver.Uart
+
+private def coreName : UartOp → String
+  | .transmit => "uart_tx_core"
+  | .receive => "uart_rx_core"
+  | .txEmpty => "uart_empty_core"
+  | .startup => "uart_start_core"
+  | .shutdown => "uart_stop_core"
 
 private def abi : String :=
 r#"static struct uart_driver lean_uart_driver = {
@@ -213,13 +223,12 @@ static int lean_register(struct device *dev, struct lean_device *d,
 
 "#
 
-def binding (mmioBytes : Nat) (uartTx uartRx uartEmpty uartStart uartStop : Callback) : Binding where
+def binding (mmioBytes : Nat) (body : UartOp → Stmt) : Binding where
   driverName := "pl011-uart"
   compatible := "lean-demo,pl011-uart"
   description := "Lean PL011 polled loopback UART"
   mmioBytes := mmioBytes
-  callbacks := [⟨"uart_tx_core", uartTx⟩, ⟨"uart_rx_core", uartRx⟩,
-    ⟨"uart_empty_core", uartEmpty⟩, ⟨"uart_start_core", uartStart⟩, ⟨"uart_stop_core", uartStop⟩]
+  callbacks := UartOp.all.map fun op => ⟨coreName op, ⟨op.argc, none, body op⟩⟩
   extraHeaders := ["linux/mutex.h", "linux/serial_core.h", "linux/timer.h", "linux/tty_flip.h"]
   extraMembers := ["struct uart_port port;", "struct timer_list poll;",
     "bool running;", "bool rx;", "bool tx;"]

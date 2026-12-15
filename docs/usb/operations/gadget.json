@@ -1,0 +1,2343 @@
+{
+  "schema_version": 1,
+  "linux_version": "7.1.8",
+  "groups": [
+    {
+      "id": "gadget-udc-endpoint-limit",
+      "names": [
+        "usb_ep_set_maxpacket_limit"
+      ],
+      "role": "Initialize both the hardware maximum packet size limit and the endpoint's current maximum packet size.",
+      "context": "Use in the UDC driver during endpoint initialization, typically at probe time.",
+      "lifetime": "Provide a UDC-owned endpoint before gadget functions select its descriptors.",
+      "returns": "The function returns no value. With CONFIG_USB_GADGET disabled the inline stub does nothing."
+    },
+    {
+      "id": "gadget-endpoint-enable-disable",
+      "names": [
+        "usb_ep_enable",
+        "usb_ep_disable"
+      ],
+      "role": "Enable a non-control endpoint using ep->desc, or stop it and complete outstanding requests with -ESHUTDOWN before disable returns successfully.",
+      "context": "Both calls may run in atomic context. Serialize endpoint teardown with other endpoint users.",
+      "lifetime": "Select a descriptor matching the speed, hardware capabilities and alternate setting before enabling. Re-enable after disable before submitting more I/O.",
+      "returns": "Zero means success or the endpoint was already in the requested state. Enable returns -EINVAL for a missing descriptor or zero maxpacket. Both propagate controller errors. CONFIG_USB_GADGET-disabled stubs return zero without touching the endpoint."
+    },
+    {
+      "id": "gadget-endpoint-request-object",
+      "names": [
+        "usb_ep_alloc_request",
+        "usb_ep_free_request"
+      ],
+      "role": "Allocate or release the controller-specific request object associated with an endpoint.",
+      "context": "Choose GFP flags for the calling context and use the allocating endpoint for release.",
+      "lifetime": "The caller owns the returned request until successful queueing. Free only after its final giveback, or before any submission. These helpers leave ownership of any separately allocated transfer buffer to the caller.",
+      "returns": "Allocation returns a request or NULL. Free returns no value. With CONFIG_USB_GADGET disabled, allocation returns NULL and free does nothing."
+    },
+    {
+      "id": "gadget-endpoint-request-buffer",
+      "names": [
+        "alloc_ep_req",
+        "free_ep_req",
+        "free_usb_request"
+      ],
+      "role": "Allocate a request and buffer with alloc_ep_req, which rounds OUT lengths to endpoint maxpacket. The two free helpers release both objects.",
+      "context": "Allocation uses GFP_ATOMIC and requires an endpoint descriptor. Free only once the request is idle and can no longer be submitted.",
+      "lifetime": "Use req->length to track the allocated size and pair alloc_ep_req with free_ep_req. free_usb_request uses req->ep and supports scope cleanup of a request with an owned kmalloc buffer.",
+      "returns": "Allocation returns the request or NULL. Free returns no value. free_usb_request accepts NULL. free_ep_req expects a live request and warns on a NULL buffer."
+    },
+    {
+      "id": "gadget-endpoint-queue",
+      "names": [
+        "usb_ep_queue"
+      ],
+      "role": "Submit a gadget request to the UDC. Successful submissions receive exactly one completion and the controller must avoid invoking complete from within the queue call.",
+      "context": "May run in interrupt context. Pass GFP flags appropriate for that context. A control response on ep0 uses the active setup transaction.",
+      "lifetime": "After successful queueing the UDC owns the request and buffer until giveback. The completion callback can immediately reuse or free them. Failed submission keeps caller ownership.",
+      "returns": "Zero means queued. Disabled addressed endpoints return -ESHUTDOWN and the UDC can return other errors. The CONFIG_USB_GADGET-disabled stub returns zero without scheduling completion."
+    },
+    {
+      "id": "gadget-endpoint-dequeue",
+      "names": [
+        "usb_ep_dequeue"
+      ],
+      "role": "Cancel an active request and complete it with -ECONNRESET.",
+      "context": "May run in interrupt context. Completion may occur before or after the call returns.",
+      "lifetime": "Keep the request and buffer alive until giveback. A successful cancellation request alone is insufficient to free either.",
+      "returns": "Returns zero if the UDC accepts cancellation or a negative controller error. The CONFIG_USB_GADGET-disabled stub returns zero without scheduling completion."
+    },
+    {
+      "id": "gadget-endpoint-halt",
+      "names": [
+        "usb_ep_set_halt",
+        "usb_ep_clear_halt",
+        "usb_ep_set_wedge"
+      ],
+      "role": "Set a non-isochronous endpoint halt, clear halt and reset toggle on bulk or interrupt endpoints, or wedge a halted endpoint against host clear requests.",
+      "context": "May run in interrupt context. Drain queued or buffered IN traffic before halting when required by the controller.",
+      "lifetime": "Wedge can fall back to ordinary halt if the UDC lacks a wedge operation. Clearing halt in the gadget driver also clears a supported wedge.",
+      "returns": "Zero means success and negative errno indicates a controller error. Setting an IN halt can return -EAGAIN if requests or uncollected bytes remain. The CONFIG_USB_GADGET-disabled stubs return zero without changing hardware."
+    },
+    {
+      "id": "gadget-endpoint-fifo",
+      "names": [
+        "usb_ep_fifo_status",
+        "usb_ep_fifo_flush"
+      ],
+      "role": "Report unclaimed FIFO bytes or discard them after an abnormal transfer termination.",
+      "context": "May run in interrupt context. Flush only when the endpoint is idle from the protocol's perspective.",
+      "lifetime": "These operations act on endpoint hardware and acquire no request ownership.",
+      "returns": "Status returns the byte count or negative errno, including -EOPNOTSUPP if absent. Flush returns no value and does nothing without a UDC callback. With CONFIG_USB_GADGET disabled status returns zero and flush does nothing."
+    },
+    {
+      "id": "gadget-udc-giveback",
+      "names": [
+        "usb_gadget_giveback_request"
+      ],
+      "role": "Return a completed request to the gadget function by calling req->complete with the endpoint and request.",
+      "context": "Call from the UDC completion path after preparing status and actual length. Completions may run in interrupt context.",
+      "lifetime": "Once the completion is called the gadget function can reuse or free the request immediately. The UDC must finish its accesses first.",
+      "returns": "There is no return value. The recipient reads completion status and length from the request."
+    },
+    {
+      "id": "gadget-request-dma-map",
+      "names": [
+        "usb_gadget_map_request",
+        "usb_gadget_map_request_by_dev",
+        "usb_gadget_unmap_request",
+        "usb_gadget_unmap_request_by_dev"
+      ],
+      "role": "Map and unmap request data for DMA using an explicit DMA device or the gadget device's parent. IN uses DMA_TO_DEVICE and OUT uses DMA_FROM_DEVICE.",
+      "context": "Use from UDC request processing. Use a DMA-capable linear buffer or a scatterlist with the request's mapping fields initialized.",
+      "lifetime": "Pair successful mappings with unmapping using the same device and direction. Zero-length requests and externally mapped scatterlists require no DMA mapping ownership transfer.",
+      "returns": "Map returns zero on success and -EFAULT for failed mappings or a linear stack or vmalloc buffer. Unmap returns no value. Without CONFIG_HAS_DMA, map returns -ENOSYS and unmap does nothing."
+    },
+    {
+      "id": "gadget-endpoint-alignment",
+      "names": [
+        "usb_ep_align",
+        "usb_ep_align_maybe"
+      ],
+      "role": "Round a buffer length up using the endpoint descriptor's maxpacket, unconditionally with usb_ep_align or only for quirk_ep_out_aligned_size with usb_ep_align_maybe.",
+      "context": "Call after choosing the endpoint descriptor and verifying a usable maxpacket.",
+      "lifetime": "This is size arithmetic on a borrowed endpoint. Allocate sufficient storage separately.",
+      "returns": "Returns the adjusted length, or the original length from usb_ep_align_maybe when the quirk is clear."
+    },
+    {
+      "id": "gadget-endpoint-capability",
+      "names": [
+        "USB_EP_CAPS",
+        "usb_gadget_ep_match_desc"
+      ],
+      "role": "USB_EP_CAPS initializes endpoint type and direction bits. usb_gadget_ep_match_desc checks an unclaimed endpoint against a descriptor's direction, transfer type, packet size and applicable stream count.",
+      "context": "Initialize capabilities in the UDC and test during endpoint selection with the intended descriptor and optional SuperSpeed companion.",
+      "lifetime": "Matching is a predicate over controller-owned capabilities. Selecting and claiming the endpoint is a separate step.",
+      "returns": "The macro is an initializer. The predicate returns one for a match and zero otherwise."
+    },
+    {
+      "id": "gadget-endpoint-list",
+      "names": [
+        "gadget_for_each_ep",
+        "gadget_find_ep_by_name"
+      ],
+      "role": "Walk a gadget's non-control endpoint list or look up its first endpoint with an exact name match.",
+      "context": "Use with an initialized endpoint list and stable gadget lifetime, typically during bind.",
+      "lifetime": "The endpoint is borrowed from the controller. Looking it up neither claims it nor takes a reference.",
+      "returns": "The macro iterates the provided cursor. The lookup returns the endpoint or NULL."
+    },
+    {
+      "id": "gadget-hardware-quirks",
+      "names": [
+        "gadget_is_altset_supported",
+        "gadget_is_stall_supported",
+        "gadget_is_zlp_supported",
+        "gadget_avoids_skb_reserve"
+      ],
+      "role": "Test whether the gadget advertises alternate-setting, stall or zero-length-packet capability, or prefers avoiding skb_reserve.",
+      "context": "Read the capability flags of an initialized gadget when choosing descriptors or I/O behavior.",
+      "lifetime": "The gadget remains owned by its controller.",
+      "returns": "Each returns an integer predicate. The first three invert their corresponding unsupported capability bits. gadget_avoids_skb_reserve reports its quirk directly."
+    },
+    {
+      "id": "gadget-hardware-speed",
+      "names": [
+        "gadget_is_dualspeed",
+        "gadget_is_superspeed",
+        "gadget_is_superspeed_plus",
+        "gadget_is_otg"
+      ],
+      "role": "Test the controller's maximum speed for High Speed, SuperSpeed or SuperSpeed Plus, or test whether the board is OTG-ready.",
+      "context": "Use when building descriptors or matching endpoints. Read gadget->speed separately for the active negotiated speed.",
+      "lifetime": "These are queries on a borrowed gadget.",
+      "returns": "Each returns an integer predicate. gadget_is_otg always returns zero without CONFIG_USB_OTG."
+    },
+    {
+      "id": "gadget-frame-number",
+      "names": [
+        "usb_gadget_frame_number"
+      ],
+      "role": "Read the current USB frame counter through the UDC get_frame operation.",
+      "context": "Use with a live controller that provides get_frame and is in a state where its frame counter is meaningful.",
+      "lifetime": "The caller retains no extra reference or controller resource.",
+      "returns": "Returns a frame number, normally 11 bits, or negative errno. The CONFIG_USB_GADGET-disabled stub returns zero without reading hardware."
+    },
+    {
+      "id": "gadget-remote-wakeup",
+      "names": [
+        "usb_gadget_wakeup",
+        "usb_gadget_set_remote_wakeup"
+      ],
+      "role": "Request wakeup or tell the UDC whether the remote wakeup feature is enabled.",
+      "context": "Use the wakeup operation when permitted by the device's advertised capability and host policy. The wakeup implementation may also support OTG session request behavior.",
+      "lifetime": "The feature setting and signal belong to the controller. These calls do not transfer a device reference.",
+      "returns": "Zero means success and negative errno indicates failure. Missing controller operations yield -EOPNOTSUPP. CONFIG_USB_GADGET-disabled stubs return zero without touching hardware."
+    },
+    {
+      "id": "gadget-self-powered-status",
+      "names": [
+        "usb_gadget_set_selfpowered",
+        "usb_gadget_clear_selfpowered"
+      ],
+      "role": "Set or clear the self-powered status reported to the host.",
+      "context": "Call when the gadget's active power source changes and the UDC can update the status.",
+      "lifetime": "The UDC owns the reported status and may only support one power mode.",
+      "returns": "Zero means success. A missing operation yields -EOPNOTSUPP, and controller errors propagate. CONFIG_USB_GADGET-disabled stubs return zero without changing status."
+    },
+    {
+      "id": "gadget-vbus-session",
+      "names": [
+        "usb_gadget_vbus_connect",
+        "usb_gadget_vbus_disconnect"
+      ],
+      "role": "Notify a UDC's vbus_session operation that VBUS power has appeared or disappeared.",
+      "context": "A transceiver or other VBUS detector may call these from sleepable context.",
+      "lifetime": "The UDC owns the power session and determines the resulting hardware changes.",
+      "returns": "Zero means success. Missing vbus_session yields -EOPNOTSUPP and the controller can return another negative errno. CONFIG_USB_GADGET-disabled stubs return zero without starting or ending a session."
+    },
+    {
+      "id": "gadget-vbus-current",
+      "names": [
+        "usb_gadget_vbus_draw"
+      ],
+      "role": "Tell the controller how much bus current may be drawn, in milliamperes.",
+      "context": "Use with the applicable power budget, including during configuration changes.",
+      "lifetime": "The core changes gadget->mA only after the UDC accepts the requested limit.",
+      "returns": "Zero means success. A missing vbus_draw callback gives -EOPNOTSUPP. The CONFIG_USB_GADGET-disabled stub returns zero without setting the limit."
+    },
+    {
+      "id": "gadget-pullup-control",
+      "names": [
+        "usb_gadget_connect",
+        "usb_gadget_disconnect"
+      ],
+      "role": "Request connection or disconnection through the software-controlled pullup. Connect records intent while the gadget is deactivated, disallowed to connect or the UDC has not started.",
+      "context": "These calls take a mutex and require sleepable context. The active disconnect path can invoke the gadget driver's disconnect callback.",
+      "lifetime": "Keep the gadget and its registered UDC alive across the operation. Deactivation and connection readiness can defer hardware changes.",
+      "returns": "Zero means the request was accepted, including saved intent or an already-disconnected gadget. Missing pullup support returns -EOPNOTSUPP. CONFIG_USB_GADGET-disabled stubs return zero without a hardware change."
+    },
+    {
+      "id": "gadget-gadget-activation",
+      "names": [
+        "usb_gadget_deactivate",
+        "usb_gadget_activate"
+      ],
+      "role": "Temporarily prevent a gadget from being visible to the host or reactivate it and restore a pending connection.",
+      "context": "Use in sleepable context, for example when a bound gadget is waiting for a userspace component.",
+      "lifetime": "Successful deactivation retains remembered connection intent. Activation clears deactivation before attempting any required reconnect.",
+      "returns": "Zero means success or already in the requested activation state, and negative errno reports a pullup failure. CONFIG_USB_GADGET-disabled stubs return zero without changing activation state."
+    },
+    {
+      "id": "gadget-controller-config",
+      "names": [
+        "usb_gadget_check_config"
+      ],
+      "role": "Ask the UDC whether the bound configuration fits its resources, such as shared endpoint memory.",
+      "context": "Call after selecting and binding configuration endpoints.",
+      "lifetime": "The UDC owns the hardware resources. The check takes no new reference.",
+      "returns": "Zero means accepted or no controller callback. Negative errno indicates a controller rejection. The CONFIG_USB_GADGET-disabled stub returns zero."
+    },
+    {
+      "id": "gadget-controller-state",
+      "names": [
+        "usb_gadget_set_state",
+        "usb_udc_vbus_handler",
+        "usb_gadget_udc_reset"
+      ],
+      "role": "Publish a USB device state, report VBUS presence for deferred connection handling, or call the gadget driver's reset callback and set USB_STATE_DEFAULT.",
+      "context": "These are UDC-side notifications suitable for interrupt paths. State publication and VBUS connection processing defer work to a workqueue.",
+      "lifetime": "State publication requires an initialized gadget and stops scheduling notifications after teardown begins. VBUS handling uses its associated UDC if present. Reset requires the live bound driver and its reset callback.",
+      "returns": "All return no value. Deferred VBUS handling does not report a pullup result to its caller."
+    },
+    {
+      "id": "gadget-gadget-container-data",
+      "names": [
+        "dev_to_usb_gadget",
+        "work_to_gadget",
+        "set_gadget_data",
+        "get_gadget_data"
+      ],
+      "role": "Recover the owning gadget from its embedded device or state work, or store and retrieve the gadget device's driver-private pointer.",
+      "context": "Use with the matching embedded object and an active gadget lifetime. Serialize private-data replacement with its readers.",
+      "lifetime": "Container conversions and private-data access take no reference. The driver manages the pointed-to object's lifetime.",
+      "returns": "The conversions return the enclosing gadget. The getter returns the stored pointer, which can be NULL. The setter returns no value."
+    },
+    {
+      "id": "gadget-gadget-device-reference",
+      "names": [
+        "usb_initialize_gadget",
+        "usb_get_gadget",
+        "usb_put_gadget"
+      ],
+      "role": "Initialize the embedded device and USB state work, and take or release references to that initialized gadget.",
+      "context": "Initialize once with a parent and a release callback appropriate for the allocation. Gadget core supplies a no-op release if none is supplied.",
+      "lifetime": "Initialization gives the caller its initial device reference. Balance each usb_get_gadget and release the initial reference after unregistering or after an add failure. The final reference drop can call the release callback.",
+      "returns": "usb_get_gadget returns the same gadget pointer. Initialization and put return no value."
+    },
+    {
+      "id": "gadget-add-remove-device",
+      "names": [
+        "usb_add_gadget",
+        "usb_del_gadget"
+      ],
+      "role": "Publish an initialized gadget and its UDC in the device model, or unregister them and unbind a bound driver.",
+      "context": "Use from sleepable registration and removal paths. Remove a gadget whose add succeeded.",
+      "lifetime": "The caller's initial gadget reference survives both add failure and removal. Drop it separately with usb_put_gadget. Successful removal drains state and VBUS work.",
+      "returns": "Add returns zero or negative errno. Delete returns no value."
+    },
+    {
+      "id": "gadget-legacy-udc-registration",
+      "names": [
+        "usb_add_gadget_udc",
+        "usb_add_gadget_udc_release",
+        "usb_del_gadget_udc"
+      ],
+      "role": "Use the legacy combined device-init and UDC-add path, and unregister the gadget with the corresponding combined delete and reference drop.",
+      "context": "Call from sleepable probe or removal. Use usb_add_gadget_udc_release when the device model must call an explicit release function.",
+      "lifetime": "A failed legacy add drops the initial gadget reference, which can invoke the release callback immediately. A successful add is paired with usb_del_gadget_udc, which also drops that reference.",
+      "returns": "The add helpers return zero or negative errno. Delete returns no value."
+    },
+    {
+      "id": "gadget-first-available-udc",
+      "names": [
+        "usb_get_gadget_udc_name"
+      ],
+      "role": "Copy the gadget name of the first UDC without a bound driver, for legacy selection before registering a gadget driver.",
+      "context": "May sleep because it takes the UDC mutex and allocates memory.",
+      "lifetime": "Free the returned copy with kfree. The lookup holds no reservation or reference to the selected UDC after it returns.",
+      "returns": "Returns an allocated name or NULL when there is no candidate or allocation fails."
+    },
+    {
+      "id": "gadget-driver-registration",
+      "names": [
+        "usb_gadget_register_driver",
+        "usb_gadget_register_driver_owner",
+        "usb_gadget_unregister_driver"
+      ],
+      "role": "Register a gadget driver with the gadget bus or unregister it, triggering unbind for a bound UDC. The convenience macro supplies THIS_MODULE and KBUILD_MODNAME.",
+      "context": "Use in sleepable init or exit paths. Existing matches are probed synchronously, and a driver that permits future matching can bind later.",
+      "lifetime": "Keep the driver and its callbacks live for the registration. Unregister before freeing any backing driver storage.",
+      "returns": "Registration returns -EINVAL without a driver, bind or setup callback, -EBUSY for match_existing_only without a bind, or another registration errno. Zero may mean registration for a future match. Unregister returns -EINVAL without a driver or unbind callback and zero otherwise."
+    },
+    {
+      "id": "gadget-raw-io-flags",
+      "names": [
+        "usb_raw_io_flags_valid",
+        "usb_raw_io_flags_zero"
+      ],
+      "role": "Decode flags for raw gadget endpoint I/O. The supported mask contains the zero-length-packet bit.",
+      "context": "Use when validating or interpreting a raw gadget I/O request.",
+      "lifetime": "The flag word is passed by value and requires no cleanup.",
+      "returns": "usb_raw_io_flags_valid returns one when all bits are supported or zero otherwise. usb_raw_io_flags_zero returns the masked zero-packet bit."
+    },
+    {
+      "id": "gadget-variable-layout",
+      "names": [
+        "vla_group",
+        "vla_group_size",
+        "vla_item",
+        "vla_item_with_sz",
+        "vla_ptr"
+      ],
+      "role": "Lay out variable-size arrays within one allocation by declaring an offset accumulator, computing item offsets and deriving in-buffer pointers.",
+      "context": "Declare a group and its items in the same scope. Size the allocation using vla_group_size and reject SIZE_MAX before deriving pointers.",
+      "lifetime": "The macros allocate no memory. vla_ptr borrows storage from the supplied base, and vla_item_with_sz also declares the item's byte size.",
+      "returns": "The declaration macros introduce local variables. vla_group_size expands to the running size or overflow sentinel, and vla_ptr expands to the base plus the recorded offset."
+    },
+    {
+      "id": "gadget-synopsys-irq-mask",
+      "names": [
+        "udc_mask_unused_interrupts",
+        "udc_enable_dev_setup_interrupts"
+      ],
+      "role": "Program Synopsys UDC device and endpoint interrupt masks, or unmask setup-related device interrupts.",
+      "context": "Use from the controller's setup and initialization paths with mapped registers and the controller's interrupt access serialized.",
+      "lifetime": "The bus glue owns the controller and register mapping. These calls acquire no resources.",
+      "returns": "Both return zero after programming the masks."
+    },
+    {
+      "id": "gadget-synopsys-baseline",
+      "names": [
+        "udc_basic_init"
+      ],
+      "role": "Reset Synopsys UDC software endpoint state and program baseline control bits, including disabling DMA and rebuilding endpoint lists.",
+      "context": "Use in controller initialization or reset paths under the controller's synchronization.",
+      "lifetime": "The controller and endpoint arrays are supplied and retained by the bus glue. This routine neither publishes nor frees the gadget.",
+      "returns": "The function returns no value."
+    },
+    {
+      "id": "gadget-synopsys-queue-drain",
+      "names": [
+        "empty_req_queue"
+      ],
+      "role": "Halt a Synopsys endpoint and complete every queued request with -ESHUTDOWN.",
+      "context": "The caller holds the controller spinlock. Givebacks can run gadget callbacks.",
+      "lifetime": "Requests are handed back through completion. They may be freed as soon as the completion callback takes ownership.",
+      "returns": "The function returns no value."
+    },
+    {
+      "id": "gadget-synopsys-irq",
+      "names": [
+        "udc_irq"
+      ],
+      "role": "Service Synopsys UDC control, data and device interrupt status.",
+      "context": "Register as the hardware interrupt handler with the UDC as dev_id. The handler takes the controller spinlock.",
+      "lifetime": "The interrupt registration must keep controller state and mapped registers alive until IRQ teardown.",
+      "returns": "Returns IRQ_NONE if no subhandler handles an interrupt and IRQ_HANDLED when handling occurs."
+    },
+    {
+      "id": "gadget-synopsys-dma-pools",
+      "names": [
+        "init_dma_pools",
+        "free_dma_pools"
+      ],
+      "role": "Allocate the Synopsys UDC data and setup request pools and ep0 OUT descriptors, or free them.",
+      "context": "Initialization uses GFP_KERNEL. Free from the bus removal or probe unwind path after DMA and endpoint activity are quiescent.",
+      "lifetime": "Initialization unwinds its partial allocations on failure. Free is for successfully initialized pools and releases the setup descriptors before both pools.",
+      "returns": "Initialization returns zero or -ENOMEM. Free returns no value."
+    },
+    {
+      "id": "gadget-synopsys-platform-lifecycle",
+      "names": [
+        "udc_probe",
+        "udc_remove",
+        "gadget_release"
+      ],
+      "role": "Initialize Synopsys UDC registers, register the gadget and start timer state, clean up controller timers on bus removal, or free the allocation from the gadget device's release callback.",
+      "context": "Use in the controller-specific probe, removal and release sequencing. Remove synchronizes timer shutdown and can wait.",
+      "lifetime": "Bus glue supplies the controller and handles DMA and IRQ teardown separately. The registered gadget's device release can free the backing controller, including on failure after the add wrapper initialized it.",
+      "returns": "Probe returns zero, -ENODEV for an unsupported A0 revision, or a gadget registration error. Remove and release return no value."
+    },
+    {
+      "id": "gadget-endpoint-autoconfiguration",
+      "names": [
+        "usb_ep_autoconfig",
+        "usb_ep_autoconfig_ss"
+      ],
+      "role": "Choose and claim an endpoint for the supplied direction and transfer type, and write its address into the descriptor. The SuperSpeed form also passes the companion descriptor to the matching operation.",
+      "context": "Use during function bind with writable descriptors. Specify periodic maxpacket requirements before matching and configure the active speed descriptor separately before enabling the endpoint.",
+      "lifetime": "The endpoint is borrowed from the UDC. A successful call sets ep->claimed. usb_ep_autoconfig sets the bulk descriptor's full-speed maxpacket to at most 64 bytes.",
+      "returns": "Returns the claimed endpoint or NULL if matching or address assignment fails. Address assignment failure can leave descriptor fields or the number allocator changed."
+    },
+    {
+      "id": "gadget-endpoint-unclaim",
+      "names": [
+        "usb_ep_autoconfig_release",
+        "usb_ep_autoconfig_reset"
+      ],
+      "role": "Clear a bind-time endpoint claim or clear every claim and restart endpoint-number assignment.",
+      "context": "Use during bind unwind or between configuration bindings. These helpers do not disable endpoints or drain requests.",
+      "lifetime": "Both clear the affected endpoints' driver_data. After release, the former claimant must stop using that endpoint.",
+      "returns": "Both return no value."
+    },
+    {
+      "id": "gadget-endpoint-speed-selection",
+      "names": [
+        "config_ep_by_speed",
+        "config_ep_by_speed_and_alt"
+      ],
+      "role": "Select a function's active-speed descriptor for the endpoint, populate its descriptor and packet parameters, and set the companion descriptor if required.",
+      "context": "Call in set_alt before enabling the endpoint. The short form selects alternate setting zero.",
+      "lifetime": "The endpoint borrows pointers into the function's descriptor tables. Keep those tables alive while the endpoint uses them.",
+      "returns": "Zero means configured. -EIO can result from an invalid object, missing matching alternate setting or endpoint, or a missing required SuperSpeed companion. Some endpoint fields can change before a late error."
+    },
+    {
+      "id": "gadget-descriptor-buffer",
+      "names": [
+        "usb_descriptor_fillbuf"
+      ],
+      "role": "Pack a NULL-terminated descriptor vector into a caller-provided buffer using each descriptor's bLength.",
+      "context": "Use when composing a response or configuration descriptor, with valid input descriptors and a supplied destination capacity.",
+      "lifetime": "The caller retains both buffers. An error can leave an already copied prefix in the destination.",
+      "returns": "Returns bytes copied or -EINVAL for a NULL vector or insufficient destination size."
+    },
+    {
+      "id": "gadget-descriptor-copy",
+      "names": [
+        "usb_copy_descriptors",
+        "usb_free_descriptors"
+      ],
+      "role": "Deep-copy a NULL-terminated descriptor vector and release that single allocation.",
+      "context": "Copy uses GFP_KERNEL and can sleep. Supply a valid, terminated vector.",
+      "lifetime": "The caller owns the copied vector and its descriptor bytes until usb_free_descriptors. Release the vector as a whole.",
+      "returns": "Copy returns an allocated vector or NULL. Free returns no value and accepts NULL."
+    },
+    {
+      "id": "gadget-function-descriptors",
+      "names": [
+        "usb_assign_descriptors",
+        "usb_free_all_descriptors"
+      ],
+      "role": "Install per-speed descriptor copies on a USB function, or free every installed copy and clear its pointer. If SSP is omitted, assign makes an SSP copy of the supplied SS vector.",
+      "context": "Assign from sleepable bind context with initially empty descriptor slots. Free after all uses of the descriptors, including endpoint use, have ended.",
+      "lifetime": "The function owns its copies. The caller may discard the templates after assign. Allocation failure frees the installed sets.",
+      "returns": "Assign returns zero or -ENOMEM. Free returns no value."
+    },
+    {
+      "id": "gadget-otg-descriptors",
+      "names": [
+        "usb_otg_descriptor_alloc",
+        "usb_otg_descriptor_init"
+      ],
+      "role": "Allocate the correct OTG descriptor shape and fill its capabilities and OTG revision from the gadget. OTG 2.0 and later use the extended descriptor.",
+      "context": "Allocation may sleep. Initialize storage sized for the same gadget's OTG revision before including it in a configuration.",
+      "lifetime": "The caller owns the allocated descriptor and frees it with kfree once it is unused.",
+      "returns": "Allocation returns storage or NULL. Initialization returns zero or -EINVAL for a NULL descriptor."
+    },
+    {
+      "id": "gadget-add-configuration",
+      "names": [
+        "usb_add_config_only",
+        "usb_add_config"
+      ],
+      "role": "Add a configuration to the composite device's list. usb_add_config also invokes its bind callback and asks the UDC to validate the bound endpoints.",
+      "context": "Use from composite bind in sleepable context. Supply a unique nonzero configuration value and, for usb_add_config, a bind callback.",
+      "lifetime": "Keep a successfully added configuration alive until unbind. A negative bind or check result from usb_add_config unbinds added functions and removes the configuration. Endpoint autoconfiguration is reset after that bind attempt.",
+      "returns": "Zero means success. Missing value or required bind yields -EINVAL, a duplicate value yields -EBUSY, and usb_add_config propagates bind or UDC validation failure."
+    },
+    {
+      "id": "gadget-configuration-declaration",
+      "names": [
+        "usb_get_config"
+      ],
+      "role": "Declare a composite configuration lookup that takes a composite device and integer value.",
+      "context": "The Linux 7.1.8 source tree supplies only the prototype, so there is no callable definition to link against.",
+      "lifetime": "The declaration supplies no implemented ownership or reference-taking contract.",
+      "returns": "The declared result type is struct usb_configuration pointer. There is no implementation-defined success or error behavior in this version."
+    },
+    {
+      "id": "gadget-function-bind",
+      "names": [
+        "usb_add_function",
+        "usb_remove_function"
+      ],
+      "role": "Link a function into a configuration and call its optional bind, or disable it, unlink it and run its optional unbind.",
+      "context": "Use in composite configuration setup and teardown. Add requires set_alt and disable callbacks and may sleep when binding or changing gadget activation state.",
+      "lifetime": "Keep the function alive through removal. A negative bind result unlinks the function and leaves its private unwind to the callback. Failure during bind_deactivated can leave the function linked. Removal attempts to balance a bind_deactivated hold.",
+      "returns": "Add returns -EINVAL for absent required callbacks, an activation or bind error, or the bind result on successful attachment. Without a bind callback it returns zero. Remove returns no value."
+    },
+    {
+      "id": "gadget-function-activation",
+      "names": [
+        "usb_function_deactivate",
+        "usb_function_activate"
+      ],
+      "role": "Count function readiness holds on a composite gadget. The first deactivation disconnects the gadget if needed, and the final activation releases it.",
+      "context": "Use in sleepable context and serialize lifecycle transitions from the caller side as required by the function.",
+      "lifetime": "Balance successful deactivation calls with activation. A reconnect error after the final activation consumes the recorded hold.",
+      "returns": "Zero means success, -EINVAL reports activation with no outstanding hold, and gadget connection errors can propagate."
+    },
+    {
+      "id": "gadget-interface-id",
+      "names": [
+        "usb_interface_id"
+      ],
+      "role": "Allocate the next interface number and associate it with the supplied function in this configuration.",
+      "context": "Call during bind before writing interface numbers into descriptors.",
+      "lifetime": "The mapping belongs to the configuration and requires the function to remain live during its use.",
+      "returns": "Returns the assigned interface number or -ENODEV when the configuration interface table is full."
+    },
+    {
+      "id": "gadget-function-wakeup",
+      "names": [
+        "usb_func_wakeup"
+      ],
+      "role": "Request a function wakeup for the first interface ID associated with the supplied function.",
+      "context": "Use for a function currently armed for wakeup in an active configuration with a controller func_wakeup operation.",
+      "lifetime": "The function, configuration and gadget must remain live during the call.",
+      "returns": "Returns the UDC result. Missing support returns -EOPNOTSUPP. An unarmed function or one missing from the interface table returns -EINVAL."
+    },
+    {
+      "id": "gadget-configuration-wakeup-attribute",
+      "names": [
+        "check_remote_wakeup_config"
+      ],
+      "role": "Clear the configuration's advertised remote-wakeup bit when the UDC implements setting remote wakeup and the gadget is marked incapable.",
+      "context": "Use during composite configuration setup before descriptors are published.",
+      "lifetime": "The operation mutates the caller's configuration attributes and only borrows the gadget.",
+      "returns": "The function returns no value."
+    },
+    {
+      "id": "gadget-composite-init-exit",
+      "names": [
+        "usb_composite_probe",
+        "usb_composite_unregister",
+        "module_usb_composite_driver"
+      ],
+      "role": "Register or unregister a composite gadget driver through its embedded gadget driver. The macro defines matching module init and exit functions.",
+      "context": "Call register and unregister in sleepable module lifecycle paths. Use the macro once per module where no custom module init or exit is needed.",
+      "lifetime": "The driver descriptor and callbacks remain live through unregister and unbind. Probe initializes the embedded gadget driver from the composite callback template.",
+      "returns": "Probe returns zero or registration errno, including -EINVAL for missing driver, device descriptor or bind. Unregister returns no value. The macro's generated init propagates probe's result."
+    },
+    {
+      "id": "gadget-composite-ep0-allocation",
+      "names": [
+        "composite_dev_prepare",
+        "composite_os_desc_req_prepare",
+        "composite_dev_cleanup"
+      ],
+      "role": "Preallocate the standard ep0 request and suspended attribute, allocate a separate OS descriptor request, and release the composite device's prepared resources.",
+      "context": "Use in sleepable bind and quiesced unbind paths with the gadget and ep0 available. Prepare uses GFP_KERNEL.",
+      "lifetime": "Prepared requests and copied string containers belong to the composite device. Cleanup clears request pointers and removes the suspended attribute. Let the composite teardown synchronize controller activity around ep0 cleanup.",
+      "returns": "The prepare helpers return zero or -ENOMEM. composite_dev_prepare also propagates sysfs attribute creation errors. Cleanup returns no value."
+    },
+    {
+      "id": "gadget-composite-setup",
+      "names": [
+        "composite_setup"
+      ],
+      "role": "Handle standard requests and route function or configuration requests. The standard response path queues the shared ep0 request.",
+      "context": "Use as a prepared composite gadget's setup callback. It can run in interrupt context and bounds control payloads by the composite ep0 buffer.",
+      "lifetime": "The composite device owns its shared ep0 request. A queued response remains UDC-owned until completion. The control request is borrowed for the callback.",
+      "returns": "Returns a negative errno to stall, USB_GADGET_DELAYED_STATUS for a deferred response, or a nonnegative success value. The standard response path returns the queue result."
+    },
+    {
+      "id": "gadget-composite-delayed-status",
+      "names": [
+        "usb_composite_setup_continue"
+      ],
+      "role": "Release one delayed status hold and queue a zero-length ep0 request after the final hold is released.",
+      "context": "Call for an outstanding composite control transaction after a function has deferred status. The operation takes the composite spinlock and uses GFP_ATOMIC.",
+      "lifetime": "Keep the composite device and shared ep0 request live. A successful queue transfers temporary ownership to the UDC.",
+      "returns": "The function returns no value. It warns on an unexpected call and handles queue failure internally."
+    },
+    {
+      "id": "gadget-composite-disconnect-reset",
+      "names": [
+        "composite_disconnect",
+        "composite_reset"
+      ],
+      "role": "Discard the active composite configuration, notify the composite driver's disconnect callback, and set bus draw to zero on disconnect or 100 mA on reset.",
+      "context": "Use as composite gadget callbacks on the live gadget. The callback dispatch occurs under the composite spinlock.",
+      "lifetime": "Resetting the configuration disables its functions but preserves registered function objects for future configurations or teardown.",
+      "returns": "Both return no value."
+    },
+    {
+      "id": "gadget-composite-power-events",
+      "names": [
+        "composite_suspend",
+        "composite_resume"
+      ],
+      "role": "Dispatch bus suspend or resume to the active functions and composite driver and update the device's power draw and suspended state.",
+      "context": "Use as gadget power callbacks with the composite binding live. Function callbacks must support the context provided by the UDC.",
+      "lifetime": "Functions and configuration remain owned by the composite device throughout these calls. Resume skips functions held in USB 3 FUNCTION_SUSPEND.",
+      "returns": "Both return no value."
+    },
+    {
+      "id": "gadget-composite-identity-options",
+      "names": [
+        "USB_GADGET_COMPOSITE_OPTIONS",
+        "usb_composite_overwrite_options",
+        "get_default_bcdDevice"
+      ],
+      "role": "Declare standard module parameter overrides, apply nonzero identity and supplied string values, or compute the default BCD device release from Linux major and patchlevel.",
+      "context": "Declare USB_GADGET_COMPOSITE_OPTIONS at file scope. Apply overrides during sleepable bind after preparing the driver's string table.",
+      "lifetime": "Supplied strings are borrowed and must remain live. The composite device owns its generated manufacturer string until cleanup.",
+      "returns": "The macro emits declarations. Applying the overrides returns no value. get_default_bcdDevice returns the native-endian u16 BCD value."
+    },
+    {
+      "id": "gadget-composite-driver-conversion",
+      "names": [
+        "to_cdriver"
+      ],
+      "role": "Recover the containing usb_composite_driver from its embedded gadget_driver.",
+      "context": "Pass the actual embedded gadget driver of a composite driver.",
+      "lifetime": "The returned pointer borrows the composite driver's lifetime.",
+      "returns": "Returns the container pointer."
+    },
+    {
+      "id": "gadget-composite-log",
+      "names": [
+        "DBG",
+        "VDBG",
+        "ERROR",
+        "WARNING",
+        "INFO"
+      ],
+      "role": "Send a formatted message to the composite gadget device at debug, verbose debug, error, warning or informational level.",
+      "context": "Use only with a live composite device and suitable logging format and arguments. Debug output depends on build and logging configuration.",
+      "lifetime": "The macros borrow the device and message arguments for the call.",
+      "returns": "The macros produce logging side effects and supply no USB operation status."
+    },
+    {
+      "id": "gadget-high-speed-interval",
+      "names": [
+        "USB_MS_TO_HS_INTERVAL"
+      ],
+      "role": "Calculate a high-speed bInterval value from an interval in milliseconds using a base-two exponent over 125 microsecond microframes.",
+      "context": "Use for descriptor values with a positive interval in the representable range. Choose inputs with the expected quantization from integer arithmetic.",
+      "lifetime": "The macro is arithmetic and keeps no state.",
+      "returns": "Expands to the interval exponent plus one. It does not clamp the result to the legal descriptor range."
+    },
+    {
+      "id": "gadget-string-id-allocation",
+      "names": [
+        "usb_string_id",
+        "usb_string_ids_n",
+        "usb_string_ids_tab"
+      ],
+      "role": "Allocate one string ID, reserve a consecutive range, or populate the IDs in a NULL-terminated usb_string table from the composite device's allocator.",
+      "context": "Use during composite bind, before publishing string IDs in descriptors. Start with valid tables and serialize allocator updates.",
+      "lifetime": "The composite device tracks ID allocation. usb_string_ids_tab can write a prefix of the table before an exhaustion failure, while its allocator update occurs on success.",
+      "returns": "usb_string_id returns an ID. usb_string_ids_n returns the first reserved ID. usb_string_ids_tab returns zero. Exhaustion returns -ENODEV. Pass a positive count when reserving a range for use."
+    },
+    {
+      "id": "gadget-attached-string-tables",
+      "names": [
+        "usb_gstrings_attach"
+      ],
+      "role": "Copy the per-language table structures, allocate common IDs and attach the tables to the composite device.",
+      "context": "Call in sleepable bind context with at least one language and matching string slots in each language.",
+      "lifetime": "The composite device frees the copied table structures at cleanup. Text pointers are borrowed. The returned first-language table remains valid until cleanup.",
+      "returns": "Returns the copied first-language table or an ERR_PTR such as -EINVAL for zero languages, -ENOMEM for allocation failure or -ENODEV for exhausted IDs."
+    },
+    {
+      "id": "gadget-string-descriptor-encoding",
+      "names": [
+        "usb_gadget_get_string",
+        "usb_validate_langid"
+      ],
+      "role": "Encode a requested UTF-8 string as a USB UTF-16LE string descriptor, or validate the primary and sublanguage fields of a language ID.",
+      "context": "Select the language table first and supply a writable, 16-bit-aligned descriptor buffer of at least 256 bytes.",
+      "lifetime": "These routines borrow the table and buffer or take the language ID by value.",
+      "returns": "usb_gadget_get_string returns the even descriptor length, including four for ID zero, or -EINVAL for a missing string or conversion failure. usb_validate_langid returns a boolean."
+    },
+    {
+      "id": "gadget-function-driver-declarations",
+      "names": [
+        "DECLARE_USB_FUNCTION",
+        "DECLARE_USB_FUNCTION_INIT"
+      ],
+      "role": "Declare a USB function driver and its usbfunc module alias. The INIT form also emits module init and exit hooks for registration.",
+      "context": "Use at file scope with instance and function allocator callbacks. Use DECLARE_USB_FUNCTION when another init path registers the function.",
+      "lifetime": "The macro stores the callbacks and owner in a static driver record that remains valid while registered.",
+      "returns": "These macros generate declarations. The INIT form's generated init returns usb_function_register status."
+    },
+    {
+      "id": "gadget-function-driver-registry",
+      "names": [
+        "usb_function_register",
+        "usb_function_unregister"
+      ],
+      "role": "Publish a named gadget function factory or remove it from the registry.",
+      "context": "The registry uses a mutex, so call in sleepable context.",
+      "lifetime": "Keep the driver record alive while registered. Allocated instances pin the factory module independently.",
+      "returns": "Registration returns zero or -EEXIST for a duplicate name. Unregister returns no value."
+    },
+    {
+      "id": "gadget-get-put-function-instance",
+      "names": [
+        "usb_get_function_instance",
+        "usb_put_function_instance"
+      ],
+      "role": "Allocate a named function instance and pin its module, or release the instance and drop the module reference.",
+      "context": "Use in sleepable context. A registry miss can trigger request_module for the usbfunc alias.",
+      "lifetime": "Balance a successful get with put after all dependent function objects have been released. Put accepts NULL.",
+      "returns": "Get returns an instance or ERR_PTR for lookup, module load, owner acquisition or allocation failure. Put returns no value."
+    },
+    {
+      "id": "gadget-get-put-function",
+      "names": [
+        "usb_get_function",
+        "usb_put_function"
+      ],
+      "role": "Allocate a function from an existing instance or run the function's free_func callback.",
+      "context": "Follow the factory allocator's context requirements, typically using sleepable setup context. Unbind an added function before putting it.",
+      "lifetime": "The function stores a borrowed pointer to its instance. Keep the instance alive until the function is freed.",
+      "returns": "Get returns the allocated function or an ERR_PTR from alloc_func. Put returns no value and accepts NULL."
+    },
+    {
+      "id": "gadget-configfs-string-attributes",
+      "names": [
+        "GS_STRINGS_R",
+        "GS_STRINGS_W",
+        "GS_STRINGS_RW",
+        "to_gadget_string"
+      ],
+      "role": "Generate configfs read or write handlers for a gadget string field, combine both into an attribute, or find the enclosing gadget_string from its config_item.",
+      "context": "Use the generators with the expected containing type and converter. The write handler copies text through usb_string_copy and may sleep.",
+      "lifetime": "The handler borrows the config item and uses its stored string. The item release path owns string cleanup.",
+      "returns": "Read handlers return the formatted byte count and write handlers return input length or a copy error. The container conversion returns the enclosing pointer. The macros emit callback or attribute declarations."
+    },
+    {
+      "id": "gadget-configfs-language-groups",
+      "names": [
+        "USB_CONFIG_STRING_RW_OPS",
+        "USB_CONFIG_STRINGS_LANG"
+      ],
+      "role": "Declare a configfs language item type and group callbacks that create and drop per-language gadget string entries.",
+      "context": "Use at file scope with the expected language attribute array, release callback and parent string list. Group creation is sleepable.",
+      "lifetime": "The created group is linked into the parent list and owned through its config item reference. The generated drop callback calls config_item_put.",
+      "returns": "The macros emit declarations. The generated make callback returns a group or ERR_PTR for allocation, invalid language, duplicate language or too many languages."
+    },
+    {
+      "id": "gadget-configfs-os-description",
+      "names": [
+        "usb_os_desc_prepare_interf_dir"
+      ],
+      "role": "Allocate and install an os_desc configfs default group containing the supplied interface descriptor groups.",
+      "context": "Use in sleepable function-instance setup with the parent, the array of descriptors, names and owner module ready.",
+      "lifetime": "The returned group is the base of an allocation containing its group types. Keep it until teardown removes the default child groups and releases their type references, then free the allocation.",
+      "returns": "Returns the constructed group or ERR_PTR(-ENOMEM)."
+    },
+    {
+      "id": "gadget-configfs-gadget-unregister",
+      "names": [
+        "unregister_gadget_item"
+      ],
+      "role": "Unregister the UDC binding of a configfs gadget item under its gadget_info mutex.",
+      "context": "Use in sleepable configfs teardown paths that hold a live item reference.",
+      "lifetime": "The config item remains owned by its reference holders. This helper only acts on the gadget binding.",
+      "returns": "The function returns no value."
+    },
+    {
+      "id": "gadget-functionfs-device-selection",
+      "names": [
+        "ffs_lock",
+        "ffs_name_dev",
+        "ffs_single_dev"
+      ],
+      "role": "Serialize FunctionFS device registry operations, name an instance or enable single-device selection when only one device is registered.",
+      "context": "ffs_lock is a mutex. The two helper functions acquire it internally, so call from sleepable context outside that lock.",
+      "lifetime": "The registered FunctionFS device remains owned by its function instance. Naming copies into the device's fixed-size name field.",
+      "returns": "The helpers return zero or -EBUSY for a conflicting name or a non-singular device list respectively. ffs_lock is a mutex object."
+    },
+    {
+      "id": "gadget-mass-storage-descriptors",
+      "names": [
+        "fsg_intf_desc",
+        "fsg_fs_bulk_in_desc",
+        "fsg_fs_bulk_out_desc",
+        "fsg_fs_function",
+        "fsg_hs_bulk_in_desc",
+        "fsg_hs_bulk_out_desc",
+        "fsg_hs_function",
+        "fsg_ss_bulk_in_comp_desc",
+        "fsg_ss_bulk_in_desc",
+        "fsg_ss_bulk_out_comp_desc",
+        "fsg_ss_bulk_out_desc",
+        "fsg_ss_function"
+      ],
+      "role": "Provide mass-storage interface and bulk endpoint templates and NULL-terminated descriptor vectors for Full Speed, High Speed and SuperSpeed. SuperSpeed vectors include endpoint companions.",
+      "context": "Use in bind while selecting endpoints and assigning the interface and endpoint addresses. These exported templates are shared and mutable, so serialize template edits and copy descriptors for the function instance.",
+      "lifetime": "The templates and their vectors have static lifetime. Own independently assigned copies through the function descriptor lifetime.",
+      "returns": "These are data objects. The vectors terminate with NULL."
+    },
+    {
+      "id": "gadget-mass-storage-config",
+      "names": [
+        "fsg_config_from_params",
+        "fsg_common_set_sysfs",
+        "fsg_common_set_inquiry_string"
+      ],
+      "role": "Populate an fsg_config from module parameters, opt into sysfs registration for LUNs, or format the common SCSI inquiry identification.",
+      "context": "Prepare configuration before LUN publication. The inquiry helper needs the first LUN when product name is omitted to determine a CD or disk default.",
+      "lifetime": "Config may retain pointers to parameter filename strings. Inquiry text is copied into the common buffer. The sysfs setting applies to subsequent LUN creation.",
+      "returns": "These configuration setters return no value."
+    },
+    {
+      "id": "gadget-mass-storage-composite-association",
+      "names": [
+        "fsg_common_set_cdev"
+      ],
+      "role": "Associate mass-storage common state with a composite device and ep0, assign its interface string ID and derive whether stalls may be used.",
+      "context": "Call from sleepable bind with the composite control request prepared.",
+      "lifetime": "Mass-storage state borrows the gadget, composite device and control request. The composite device owns the attached string table.",
+      "returns": "Returns zero or the string attachment error. Association fields are written before string attachment can fail."
+    },
+    {
+      "id": "gadget-mass-storage-buffers",
+      "names": [
+        "fsg_common_set_num_buffers",
+        "fsg_common_free_buffers"
+      ],
+      "role": "Replace the common circular data-buffer pool, or free it.",
+      "context": "Use in sleepable setup or teardown with mass-storage I/O and worker accesses quiescent. Supply a positive buffer count.",
+      "lifetime": "A successful replacement frees the previous pool. A failed allocation frees the partial replacement and preserves the previous pool. Free clears the common pool pointer.",
+      "returns": "Set returns zero or -ENOMEM. Free returns no value."
+    },
+    {
+      "id": "gadget-mass-storage-lun-lifecycle",
+      "names": [
+        "fsg_common_create_lun",
+        "fsg_common_create_luns",
+        "fsg_common_remove_lun",
+        "fsg_common_remove_luns"
+      ],
+      "role": "Create one logical unit or replace the common array, optionally registering LUN device attributes and opening backing files. Remove helpers unregister and free the selected unit or the whole array.",
+      "context": "Use in sleepable setup or teardown with access by the mass-storage thread serialized. Array creation is used with sysfs registration so generated names are copied.",
+      "lifetime": "Creation installs a common-owned LUN. A non-sysfs LUN borrows its name. Single removal frees the object and requires the caller to clear its array slot. Bulk removal clears slots. Failed bulk creation removes the newly created prefix after dropping the previous set.",
+      "returns": "Create returns zero or negative errno, including -ENODEV for an out-of-range ID, -EBUSY for a used ID, and -EINVAL for a nonremovable LUN without backing storage. Remove returns no value."
+    },
+    {
+      "id": "gadget-mass-storage-medium",
+      "names": [
+        "fsg_lun_open",
+        "fsg_lun_close",
+        "fsg_lun_fsync_sub"
+      ],
+      "role": "Open a regular file or block device as a LUN's medium, close and clear it, or sync its writable backing file.",
+      "context": "These VFS operations can sleep. Serialize them with medium changes and I/O using the common file semaphore or a quiesced LUN.",
+      "lifetime": "The LUN owns its file reference. Open tries an appropriate read-only fallback and validates the medium before replacing any current backing file. Close drops the reference.",
+      "returns": "Open returns zero or negative errno for open or validation failure. Close returns no value. Sync returns zero when closed or read-only, otherwise the vfs_fsync status."
+    },
+    {
+      "id": "gadget-mass-storage-cd-address",
+      "names": [
+        "store_cdrom_address"
+      ],
+      "role": "Write a four-byte CD-ROM address in MSF form or as a big-endian logical block address.",
+      "context": "Provide at least four writable bytes. MSF adds the standard lead-in adjustment before conversion.",
+      "lifetime": "The destination is caller-owned.",
+      "returns": "The function returns no value."
+    },
+    {
+      "id": "gadget-mass-storage-lun-attributes",
+      "names": [
+        "fsg_show_ro",
+        "fsg_show_nofua",
+        "fsg_show_cdrom",
+        "fsg_show_removable",
+        "fsg_show_inquiry_string"
+      ],
+      "role": "Format the LUN's read-only, ignore-FUA, CD-ROM, removable or inquiry-string attribute.",
+      "context": "Use with a live logical unit and a writable sysfs attribute buffer.",
+      "lifetime": "The caller owns the output buffer and keeps the LUN alive. The read-only display uses the current state for an open medium and its initial setting otherwise.",
+      "returns": "Returns the formatted byte count, including the trailing newline."
+    },
+    {
+      "id": "gadget-mass-storage-file-attribute",
+      "names": [
+        "fsg_show_file",
+        "fsg_store_file",
+        "fsg_store_forced_eject"
+      ],
+      "role": "Show the backing path, insert or eject a medium, or override host removal prevention to force eject.",
+      "context": "Use in sleepable attribute callbacks. The helpers take the file semaphore as appropriate. Store expects a writable, NUL-terminated attribute buffer because it can replace a trailing newline with NUL.",
+      "lifetime": "Successful insert replaces the LUN file. Eject drops its reference and sets unit attention. Forced eject clears the medium-removal latch before requesting removal.",
+      "returns": "Show returns the display length, zero for no medium, or a path error. Stores return the input count or negative errno, including -EBUSY for host-blocked removal in fsg_store_file."
+    },
+    {
+      "id": "gadget-mass-storage-readonly-attributes",
+      "names": [
+        "fsg_store_ro",
+        "fsg_store_cdrom"
+      ],
+      "role": "Parse and set the LUN read-only or CD-ROM attributes. Enabling CD-ROM mode first sets read-only.",
+      "context": "Use in sleepable attribute callbacks. The helpers take the file semaphore for reading.",
+      "lifetime": "The LUN stores the settings. Changing read-only state requires a closed medium. Enabling CD-ROM mode also requires a closed medium.",
+      "returns": "Returns the input count, a negative boolean parsing error or -EBUSY when the read-only change is blocked by an open medium."
+    },
+    {
+      "id": "gadget-mass-storage-mutable-attributes",
+      "names": [
+        "fsg_store_nofua",
+        "fsg_store_removable",
+        "fsg_store_inquiry_string"
+      ],
+      "role": "Update the ignore-FUA setting, removable flag or LUN inquiry string. Turning off ignore-FUA requests a backing-file sync.",
+      "context": "Use in process-context attribute callbacks and serialize with lifetime and medium changes. Inquiry text is copied from the supplied attribute buffer.",
+      "lifetime": "Values are stored within the live LUN. No caller buffer reference is retained.",
+      "returns": "Stores return the input count. The boolean setters can return a parsing error. fsg_store_nofua discards any fsync status."
+    },
+    {
+      "id": "gadget-audio-card-lifecycle",
+      "names": [
+        "g_audio_setup",
+        "g_audio_cleanup"
+      ],
+      "role": "Create the ALSA card, PCM streams, controls and per-direction request storage for a USB audio gadget, then release those resources.",
+      "context": "Set up in sleepable bind after endpoints and parameters are configured. Stop streams before cleanup.",
+      "lifetime": "The supplied g_audio structure remains caller-owned. Call cleanup after successful setup. Setup unwinds a failed allocation itself, and cleanup releases the card using the ALSA close-aware release path.",
+      "returns": "Setup returns zero, -EINVAL for a missing g_audio, -ENOMEM for allocation failure or an ALSA error. Cleanup returns no value."
+    },
+    {
+      "id": "gadget-audio-sample-rates",
+      "names": [
+        "u_audio_set_capture_srate",
+        "u_audio_get_capture_srate",
+        "u_audio_set_playback_srate",
+        "u_audio_get_playback_srate"
+      ],
+      "role": "Read or change the configured sample rate for capture or playback, using the direction's supported-rate list for selection.",
+      "context": "Use with initialized runtime state for the selected audio direction. The rate access is protected by its spinlock.",
+      "lifetime": "State is stored in the audio gadget runtime, and getters copy values to caller-provided output storage.",
+      "returns": "Getters return zero. Setters return zero when the rate is supported or -EINVAL if it is absent from the list."
+    },
+    {
+      "id": "gadget-audio-stream-io",
+      "names": [
+        "u_audio_start_capture",
+        "u_audio_stop_capture",
+        "u_audio_start_playback",
+        "u_audio_stop_playback"
+      ],
+      "role": "Start or stop USB isochronous capture on the OUT endpoint, optional capture feedback on IN, and playback on the IN endpoint.",
+      "context": "Use with a configured audio gadget in serialized alternate-setting or teardown paths. Start allocates and queues requests with GFP_ATOMIC.",
+      "lifetime": "The audio runtime holds request buffers and the endpoints own queued requests. Stop tears down its direction's requests. A start failure can leave partial endpoint or request state, including capture data state when feedback setup fails.",
+      "returns": "Start returns zero or a descriptor, endpoint or -ENOMEM failure. Individual queue failures are logged. Stop returns no value."
+    },
+    {
+      "id": "gadget-audio-suspend",
+      "names": [
+        "u_audio_suspend"
+      ],
+      "role": "Mark capture and playback inactive in the USB audio runtime.",
+      "context": "Call from the function suspend path with the runtime initialized.",
+      "lifetime": "This marks stream state. Endpoint and request cleanup belongs to the respective stop calls.",
+      "returns": "The function returns no value."
+    },
+    {
+      "id": "gadget-audio-mixer-state",
+      "names": [
+        "u_audio_get_mute",
+        "u_audio_get_volume",
+        "u_audio_set_mute",
+        "u_audio_set_volume"
+      ],
+      "role": "Read or update per-direction mute and volume and notify ALSA when the stored value changes. Volume is clamped and mute is reduced to a boolean.",
+      "context": "Use for an initialized direction with the corresponding feature control configured. The value update is spinlock protected.",
+      "lifetime": "Runtime state and ALSA controls remain owned by the audio gadget. Getters copy to the caller's supplied output.",
+      "returns": "These helpers return zero."
+    },
+    {
+      "id": "gadget-serial-request-buffer",
+      "names": [
+        "gs_alloc_req",
+        "gs_free_req"
+      ],
+      "role": "Allocate and initialize an endpoint request with a buffer of the requested length, or release both.",
+      "context": "Provide GFP flags appropriate to the calling context. Use the same endpoint for allocation and free.",
+      "lifetime": "The caller owns both objects except while a successful queue holds the request. Free after giveback and after preventing resubmission.",
+      "returns": "Allocation returns a request or NULL and unwinds the request if buffer allocation fails. Free returns no value."
+    },
+    {
+      "id": "gadget-serial-tty-line",
+      "names": [
+        "gserial_alloc_line",
+        "gserial_alloc_line_no_console",
+        "gserial_free_line"
+      ],
+      "role": "Allocate a ttyGS line and publish its TTY device, or release that line. gserial_alloc_line also attempts to initialize a console when assigned line zero.",
+      "context": "Call from sleepable setup and teardown. Disconnect the gadget function before freeing the line, which waits for outstanding TTY opens to close.",
+      "lifetime": "The line index identifies live TTY state until gserial_free_line. Keep it reserved for the function while connected.",
+      "returns": "Allocation returns zero and writes the line number, or returns negative errno, including -EBUSY when no line is available. Optional console initialization failure does not change gserial_alloc_line success. Free returns no value."
+    },
+    {
+      "id": "gadget-serial-console-state",
+      "names": [
+        "gserial_set_console",
+        "gserial_get_console"
+      ],
+      "role": "Enable or disable the console on an allocated ttyGS line or display whether that console is present.",
+      "context": "These functions are available with CONFIG_U_SERIAL_CONSOLE and take the line's mutex. Supply an in-range port number.",
+      "lifetime": "The line owns the console state and releases it during line destruction.",
+      "returns": "Set returns the input count or a parse or initialization error. Get returns the formatted count. Both return -ENXIO for an unallocated in-range port."
+    },
+    {
+      "id": "gadget-serial-usb-link",
+      "names": [
+        "gserial_connect",
+        "gserial_disconnect"
+      ],
+      "role": "Enable configured serial endpoints and link the TTY to USB, or detach the TTY, hang it up and disable both endpoints.",
+      "context": "The common call site is an interrupt-context set_alt or disable callback. Reserve the line first and select endpoint descriptors for the current speed.",
+      "lifetime": "The live connection links a reserved TTY port with the gadget function. Disconnect tears down requests before line release. A late console error from connect can leave the link established.",
+      "returns": "Connect returns zero or negative errno such as -ENXIO for an invalid line, -EINVAL for an unallocated line, or -EBUSY for an occupied line. Endpoint and console failures can propagate. Disconnect returns no value."
+    },
+    {
+      "id": "gadget-serial-usb-link-power",
+      "names": [
+        "gserial_suspend",
+        "gserial_resume"
+      ],
+      "role": "Suspend or resume a connected gadget serial port, including a wakeup attempt for pending writes and a delayed TTY I/O start on resume.",
+      "context": "Use as gadget function suspend and resume callbacks. The helper locks shared port state.",
+      "lifetime": "The caller keeps the gadget function and reserved line alive. An absent connection is a no-op.",
+      "returns": "Both return no value."
+    },
+    {
+      "id": "gadget-gether-netdev-create",
+      "names": [
+        "gether_setup_name",
+        "gether_setup_name_default",
+        "gether_register_netdev"
+      ],
+      "role": "Set up gadget Ethernet. gether_setup_name allocates and registers at once. The default setup allocates an unregistered netdev with default addresses and queue multiplier for later registration.",
+      "context": "Use from sleepable setup. Set the parent gadget before separately registering the default netdev.",
+      "lifetime": "The caller owns the returned state. Pair a registered device with gether_cleanup, and free an unregistered netdev directly if configuration is abandoned.",
+      "returns": "gether_setup_name returns eth_dev or ERR_PTR. The default setup returns net_device or ERR_PTR(-ENOMEM). Registration returns zero, -EINVAL for missing parent or a netdev registration error."
+    },
+    {
+      "id": "gadget-gether-netdev-parent",
+      "names": [
+        "gether_set_gadget",
+        "gether_attach_gadget",
+        "gether_detach_gadget"
+      ],
+      "role": "Set an unregistered Ethernet device's gadget and parent, or move a registered device's parent for attachment or detachment.",
+      "context": "Use set before registration, and use the sleepable attach or detach helpers for an already registered device. Serialize against active use of the old attachment.",
+      "lifetime": "Ethernet state keeps a borrowed gadget pointer. Keep the gadget live while attached.",
+      "returns": "Attach returns zero or the device_move errno. Set and detach return no value. Detach clears its gadget pointer even if the move fails."
+    },
+    {
+      "id": "gadget-gether-cleanup",
+      "names": [
+        "gether_cleanup"
+      ],
+      "role": "Unregister a gadget Ethernet netdev, flush its work and free its storage.",
+      "context": "Use from sleepable teardown after disconnecting any active USB link.",
+      "lifetime": "Cleanup consumes the registered eth_dev and its netdev. The pointer is invalid after cleanup.",
+      "returns": "The function returns no value and accepts NULL."
+    },
+    {
+      "id": "gadget-gether-mac-addresses",
+      "names": [
+        "gether_get_dev_addr",
+        "gether_get_host_addr",
+        "gether_get_host_addr_cdc",
+        "gether_get_host_addr_u8",
+        "gether_set_dev_addr",
+        "gether_set_host_addr"
+      ],
+      "role": "Store or retrieve the Ethernet endpoint and host MAC addresses. The CDC getter emits uppercase digits without separators and the u8 getter copies ETH_ALEN bytes.",
+      "context": "Configure addresses before netdev registration or exposure of the relevant gadget descriptor. Supply a 13-byte minimum destination for the CDC string.",
+      "lifetime": "The Ethernet device owns both saved addresses. Setters copy parsed bytes and getters write caller-owned buffers.",
+      "returns": "Setters return zero or -EINVAL for an invalid address. String getters return a length, and the CDC getter returns -EINVAL for insufficient space. The byte-array getter returns no value."
+    },
+    {
+      "id": "gadget-gether-interface-name",
+      "names": [
+        "gether_get_ifname",
+        "gether_set_ifname"
+      ],
+      "role": "Read the interface name or store an interface-name format with exactly one percent-d slot.",
+      "context": "Set before registration using a nonempty, NUL-terminated input of the supplied length. Get takes the RTNL lock and may sleep.",
+      "lifetime": "The netdev owns the stored name. Get writes into the supplied output buffer.",
+      "returns": "Get returns the formatted byte count. Set returns zero, -E2BIG when the name is too long or -EINVAL for an invalid format or name."
+    },
+    {
+      "id": "gadget-gether-queue-multiplier",
+      "names": [
+        "gether_set_qmult",
+        "gether_get_qmult"
+      ],
+      "role": "Set or read the request queue multiplier for faster gadget Ethernet links.",
+      "context": "Configure before establishing the USB link. Serialize with function option changes and activation.",
+      "lifetime": "The multiplier is stored in the Ethernet device's private data.",
+      "returns": "Set returns no value. Get returns the saved unsigned multiplier."
+    },
+    {
+      "id": "gadget-gether-usb-link",
+      "names": [
+        "gether_connect",
+        "gether_disconnect"
+      ],
+      "role": "Enable gadget Ethernet endpoints and signal network carrier, or stop traffic, drop carrier and tear down endpoint request pools.",
+      "context": "Call with interrupts blocked in function activation or deactivation. Connect requires speed-specific endpoint descriptors and any framing operations installed.",
+      "lifetime": "Connect associates the request pools and netdev with the active USB link. Returned netdev is borrowed. Disconnect disables endpoints before freeing their request pools and clears endpoint descriptors.",
+      "returns": "Connect returns the netdev or ERR_PTR for invalid link state, endpoint setup or pool allocation. Disconnect returns no value."
+    },
+    {
+      "id": "gadget-gether-usb-link-power",
+      "names": [
+        "gether_suspend",
+        "gether_resume"
+      ],
+      "role": "Mark gadget Ethernet suspended or resume its transmit queue. Suspend attempts to wake the host if writes are active.",
+      "context": "Use in gadget suspend and resume paths with serialized link lifetime.",
+      "lifetime": "The link and Ethernet device remain owned by the function. A successful wakeup request can leave the link active during suspend processing.",
+      "returns": "Both return no value and do nothing without an Ethernet device association."
+    },
+    {
+      "id": "gadget-rndis-gadget-lifecycle",
+      "names": [
+        "rndis_register",
+        "rndis_uninit",
+        "rndis_deregister"
+      ],
+      "role": "Allocate a gadget RNDIS instance and response queue, reset protocol state and clear pending unsent responses, or release the instance and its registry ID.",
+      "context": "Register and deregister in sleepable function setup and teardown. Quiesce control transfers and drain responses before deregistration.",
+      "lifetime": "The caller owns the returned instance. Its notification context is borrowed. Uninit sets the protocol state to uninitialized and removes responses it can still acquire. The owner must finish any already acquired response.",
+      "returns": "Register returns an instance or ERR_PTR, including -EINVAL without a response notification callback, -ENODEV if instance ID allocation fails, or -ENOMEM. Debug proc entry creation can fail with -EIO. Uninit and deregister return no value and accept NULL."
+    },
+    {
+      "id": "gadget-rndis-gadget-net-borrowing",
+      "names": [
+        "rndis_borrow_net"
+      ],
+      "role": "Replace a gadget RNDIS instance's original netdev with a netdev shared from another function.",
+      "context": "Use during sleepable composition before the RNDIS instance begins using the netdev.",
+      "lifetime": "The helper releases the original netdev and marks the replacement as borrowed. Keep the shared replacement alive for the borrower.",
+      "returns": "The function returns no value."
+    },
+    {
+      "id": "gadget-rndis-gadget-parameters",
+      "names": [
+        "rndis_set_host_mac",
+        "rndis_set_param_dev",
+        "rndis_set_param_medium",
+        "rndis_set_param_vendor"
+      ],
+      "role": "Set the RNDIS instance's host MAC pointer, netdev and packet filter pointer, medium and speed, or vendor ID and description.",
+      "context": "Initialize parameters before control traffic and serialize updates with the RNDIS control path.",
+      "lifetime": "The RNDIS instance borrows the supplied address, filter, vendor string and netdev. Keep them live until the instance is no longer using them.",
+      "returns": "rndis_set_host_mac returns no value. The other setters return zero on success or -1 for absent required parameter state. rndis_set_param_dev returns -EINVAL for a NULL netdev."
+    },
+    {
+      "id": "gadget-rndis-gadget-control",
+      "names": [
+        "rndis_msg_parser",
+        "rndis_signal_connect",
+        "rndis_signal_disconnect"
+      ],
+      "role": "Dispatch a gadget RNDIS control message or update media status and queue a host-facing status indication.",
+      "context": "Use from the function control and connection paths. The parser expects a control buffer already validated by its caller. These routines can allocate responses with GFP_ATOMIC.",
+      "lifetime": "The input buffer remains caller-owned. Generated responses remain in the RNDIS instance queue until explicitly freed.",
+      "returns": "The parser returns zero or a protocol or allocation error. Connect and disconnect return zero, -ENOTSUPP when uninitialized or -ENOMEM when response allocation fails."
+    },
+    {
+      "id": "gadget-rndis-gadget-response",
+      "names": [
+        "rndis_get_next_response",
+        "rndis_free_response"
+      ],
+      "role": "Select the next unsent RNDIS response and mark it sent, or remove and free a response by its buffer pointer.",
+      "context": "Use with a live RNDIS instance. Queue access is spinlock protected, and the caller must serialize its use of a returned buffer with teardown.",
+      "lifetime": "Pair each acquired buffer with rndis_free_response after copying its bytes. The pointer refers to storage inside the queue allocation.",
+      "returns": "Get returns the response and writes its length, or NULL when none is pending or the length output is NULL. Free returns no value."
+    },
+    {
+      "id": "gadget-rndis-gadget-framing",
+      "names": [
+        "rndis_add_hdr",
+        "rndis_rm_hdr"
+      ],
+      "role": "Prepend a gadget RNDIS packet header or remove a received header and enqueue the Ethernet payload.",
+      "context": "Add requires enough writable headroom. Remove requires a live skb and destination queue.",
+      "lifetime": "Add modifies the caller's skb in place and accepts NULL. Remove consumes its skb, moving it to the destination queue on success and freeing it on error.",
+      "returns": "Add returns no value. Remove returns zero, -EINVAL for a short or wrongly typed message, or -EOVERFLOW for a data offset beyond the skb."
+    },
+    {
+      "id": "gadget-usbnet-binding",
+      "names": [
+        "usbnet_probe",
+        "usbnet_disconnect"
+      ],
+      "role": "Bind a USB network minidriver's descriptor, discover and initialize its endpoints, and register a netdev. Disconnect reverses publication and tears down the minidriver and queues.",
+      "context": "Use as the interface driver's sleepable probe and disconnect callbacks. Probe expects a usb_device_id with driver_info unless the match is a blacklist entry.",
+      "lifetime": "usbnet owns the allocated netdev, work and status URB from successful probe through disconnect. A failing minidriver bind must undo its own partial setup. After a successful bind, later probe errors invoke unbind.",
+      "returns": "Probe returns zero or negative errno, including -ENODEV for a blacklist entry or unusable maxpacket. Disconnect returns no value."
+    },
+    {
+      "id": "gadget-usbnet-interface-driver",
+      "names": [
+        "driver_of"
+      ],
+      "role": "Recover the struct usb_driver for an interface from its embedded device's bound driver.",
+      "context": "Use with a USB interface bound to a live USB driver.",
+      "lifetime": "The helper returns a borrowed pointer and takes no module or device reference.",
+      "returns": "Returns the enclosing usb_driver pointer."
+    },
+    {
+      "id": "gadget-usbnet-endpoint-discovery",
+      "names": [
+        "usbnet_get_endpoints"
+      ],
+      "role": "Find a USB alternate setting with nonzero bulk IN and OUT endpoints, select the setting when required and assign the pipes and optional status endpoint.",
+      "context": "Use from sleepable USB network probe or bind. FLAG_NO_SETINT avoids reselecting an already-zero setting.",
+      "lifetime": "usbnet stores borrowed endpoint data and keeps its interface and USB device live. A setting change affects the device's active interface.",
+      "returns": "Returns zero, -EINVAL when a usable bulk pair is absent, or the usb_set_interface error."
+    },
+    {
+      "id": "gadget-usbnet-ethernet-address",
+      "names": [
+        "usbnet_get_ethernet_addr"
+      ],
+      "role": "Fetch the supplied USB string descriptor and set the netdev MAC from exactly 12 hexadecimal digits.",
+      "context": "Call from a sleepable device initialization path because fetching the string performs USB I/O.",
+      "lifetime": "The netdev receives a copy of the decoded address.",
+      "returns": "Returns zero, the string fetch error, or -EINVAL for unexpected length or nonhexadecimal characters."
+    },
+    {
+      "id": "gadget-usbnet-status-urb",
+      "names": [
+        "usbnet_status_start",
+        "usbnet_status_stop"
+      ],
+      "role": "Count users of the shared status interrupt URB. The first start submits it and the final stop synchronously kills it.",
+      "context": "These helpers take the interrupt mutex and require sleepable context. Pass the allocation flags for submit and use a device with an initialized status URB.",
+      "lifetime": "The core owns the URB. A first start increments its use count before attempting submission, and the count remains incremented if submission fails.",
+      "returns": "Start returns zero or the submit error. It warns and returns zero when no status URB is present. Stop returns no value."
+    },
+    {
+      "id": "gadget-usbnet-link-lifecycle",
+      "names": [
+        "usbnet_open",
+        "usbnet_stop"
+      ],
+      "role": "Run the usbnet network open and stop paths, coordinating runtime PM, hardware initialization, the status URB and transfer queues.",
+      "context": "Use as the netdev operations under normal netdev lifecycle serialization. These routines can sleep.",
+      "lifetime": "Open obtains the necessary PM state and begins activity for the registered netdev. Stop clears open state, stops network TX and usually terminates URBs. FLAG_AVOID_UNLINK_URBS delegates transfer-stop behavior to the minidriver.",
+      "returns": "Open returns zero or negative errno from bring-up. Stop returns zero while logging minidriver stop errors."
+    },
+    {
+      "id": "gadget-usbnet-system-power",
+      "names": [
+        "usbnet_suspend",
+        "usbnet_resume"
+      ],
+      "role": "Quiesce a USB network device on the first interface suspend and restart activity after the last matching resume, including deferred TX and a previously running status URB.",
+      "context": "Use as matched USB PM callbacks. Autosuspend rejects the transition if its first suspend sees queued TX.",
+      "lifetime": "The registered netdev and usbnet state remain live across suspend. Deferred URBs and PM references are owned by usbnet until resume or teardown.",
+      "returns": "Suspend returns zero or -EBUSY. Resume returns zero and handles URB restart failures internally."
+    },
+    {
+      "id": "gadget-usbnet-runtime-idle",
+      "names": [
+        "usbnet_device_suggests_idle",
+        "usbnet_manage_power"
+      ],
+      "role": "Report readiness for autosuspend or implement the standard minidriver power hook by setting needs_remote_wakeup.",
+      "context": "Use with the interface runtime PM accounting established by usbnet. The one-shot idle report uses an asynchronous PM put.",
+      "lifetime": "An idle report drops one interface PM reference and duplicate reports are suppressed until the flag is cleared. usbnet_manage_power only changes the wakeup requirement.",
+      "returns": "Idle reporting returns no value. usbnet_manage_power returns zero."
+    },
+    {
+      "id": "gadget-usbnet-sync-control",
+      "names": [
+        "usbnet_read_cmd",
+        "usbnet_write_cmd",
+        "usbnet_read_cmd_nopm",
+        "usbnet_write_cmd_nopm"
+      ],
+      "role": "Execute a synchronous ep0 control read or write through an internal transfer buffer.",
+      "context": "All forms may sleep. Use the regular variants when they should acquire the interface PM reference. Use the nopm variants from PM callbacks or with device power otherwise ensured by the caller.",
+      "lifetime": "The caller owns its input or output buffer. Writes copy the payload ahead of transfer and reads copy back the actual bytes.",
+      "returns": "Returns the transferred byte count or negative errno. Regular forms map a failed PM acquisition to -ENODEV. A nonzero write size needs a data buffer."
+    },
+    {
+      "id": "gadget-usbnet-async-control",
+      "names": [
+        "usbnet_write_cmd_async"
+      ],
+      "role": "Copy an ep0 setup and payload, then submit a control write URB whose internal completion frees the allocation.",
+      "context": "Uses GFP_ATOMIC. The caller must keep the device from suspending until the transfer completes. Supply data for any nonzero payload.",
+      "lifetime": "The input is only needed for the copy. A successful submit transfers the internal URB and copied request to the completion path.",
+      "returns": "Returns zero when submitted or a negative allocation or submission error. Completion status is logged internally."
+    },
+    {
+      "id": "gadget-usbnet-send",
+      "names": [
+        "usbnet_start_xmit",
+        "usbnet_set_skb_tx_stats"
+      ],
+      "role": "Frame and submit a TX skb through the minidriver and USB bulk pipe. A FLAG_MULTI_PACKET tx_fixup supplies packet count and byte delta with usbnet_set_skb_tx_stats.",
+      "context": "Use the transmit callback in networking TX context. With CONFIG_PM, a sleeping device can defer submission until resume.",
+      "lifetime": "usbnet consumes the supplied skb and retains or drops it as needed. The stats helper updates the skb control block and transfers no ownership by itself.",
+      "returns": "Transmit returns NETDEV_TX_OK, including internally dropped or deferred packets. The stats helper returns no value."
+    },
+    {
+      "id": "gadget-usbnet-transmit-timeout",
+      "names": [
+        "usbnet_tx_timeout"
+      ],
+      "role": "Unlink outstanding TX URBs, schedule bottom-half processing and call the minidriver recovery hook when provided.",
+      "context": "Use as the netdev transmit watchdog callback. The driver recovery hook must suit that context.",
+      "lifetime": "Unlink is asynchronous. The usbnet completion paths retain ownership of the outstanding TX buffers and URBs.",
+      "returns": "The function returns no value."
+    },
+    {
+      "id": "gadget-usbnet-deliver-receive",
+      "names": [
+        "usbnet_skb_return"
+      ],
+      "role": "Deliver a received skb to the network stack, or queue it while RX delivery is paused.",
+      "context": "Use from receive callbacks or deferred receive processing on a live usbnet device.",
+      "lifetime": "The call consumes the skb, which moves to the paused queue, timestamp path or networking core.",
+      "returns": "The function returns no value."
+    },
+    {
+      "id": "gadget-usbnet-receive-pause",
+      "names": [
+        "usbnet_pause_rx",
+        "usbnet_resume_rx",
+        "usbnet_purge_paused_rxq"
+      ],
+      "role": "Pause delivery of new RX skbs, resume and deliver the buffered queue, or discard buffered skbs.",
+      "context": "Use on a live usbnet device in a serialized receive flow-control path. Pausing delivery does not stop the USB receive URBs.",
+      "lifetime": "The paused queue owns buffered skbs. Resuming transfers them to the network receive path. Purge frees them and leaves the pause flag alone.",
+      "returns": "All three return no value."
+    },
+    {
+      "id": "gadget-usbnet-unlink-receive",
+      "names": [
+        "usbnet_unlink_rx_urbs"
+      ],
+      "role": "Request cancellation of the pending RX URBs when the netdev is running and schedule receive processing.",
+      "context": "Use on a live running interface, including during a receive buffer-size change.",
+      "lifetime": "Completion paths still own active URBs and their buffers until giveback. This helper does not wait for every completion.",
+      "returns": "The function returns no value."
+    },
+    {
+      "id": "gadget-usbnet-queue-sizing",
+      "names": [
+        "usbnet_change_mtu",
+        "usbnet_update_max_qlen"
+      ],
+      "role": "Set the generic usbnet MTU and matching transfer sizes, or recalculate RX and TX queue depths from current transfer sizes and USB speed.",
+      "context": "Use during probe or netdev reconfiguration with valid endpoint packet size and synchronized device state.",
+      "lifetime": "usbnet owns the resulting transfer configuration. If increased MTU also grows the RX buffer size, the change requests unlink of old-size RX URBs and enables receives using the new size.",
+      "returns": "MTU change returns zero or -EDOM when link-layer MTU is a multiple of endpoint maxpacket. Queue-depth update returns no value."
+    },
+    {
+      "id": "gadget-usbnet-deferred-events",
+      "names": [
+        "usbnet_defer_kevent",
+        "usbnet_going_away",
+        "usbnet_mark_going_away"
+      ],
+      "role": "Set a usbnet work bit and schedule process-context work while the device is present, or test and set the unplug bit that blocks future work scheduling.",
+      "context": "These helpers can be used from atomic event paths with a live usbnet object. Mark teardown before canceling preexisting work.",
+      "lifetime": "These operations borrow usbnet state. Marking the unplug bit leaves already queued or running work to the teardown path.",
+      "returns": "The unplug query returns a boolean. The setters return no value."
+    },
+    {
+      "id": "gadget-usbnet-link-change",
+      "names": [
+        "usbnet_link_change",
+        "usbnet_set_rx_mode"
+      ],
+      "role": "Schedule handling for link or carrier changes and optional link reset, or request deferred receive-mode programming.",
+      "context": "Use from link notification and networking receive-mode paths with usbnet work initialized.",
+      "lifetime": "usbnet owns deferred work. Keep driver state available until that work is drained during disconnect.",
+      "returns": "Both return no value."
+    },
+    {
+      "id": "gadget-usbnet-link-settings",
+      "names": [
+        "usbnet_get_link_ksettings_internal",
+        "usbnet_get_link_ksettings_mii",
+        "usbnet_set_link_ksettings_mii",
+        "usbnet_get_link"
+      ],
+      "role": "Read recorded link speeds or access standard MII link settings, and report link status through the minidriver, MII or netdev carrier state.",
+      "context": "Use as ethtool operations. Context requirements for MII accesses follow the minidriver callbacks, which can perform USB I/O.",
+      "lifetime": "usbnet owns the link state. Getters fill caller-owned result structures. A MII settings write can also trigger the minidriver link_reset callback.",
+      "returns": "Internal settings read returns zero. MII get and set return -EOPNOTSUPP without the required access callback. MII set otherwise returns the settings operation status. usbnet_get_link returns the selected link predicate."
+    },
+    {
+      "id": "gadget-usbnet-mii-commands",
+      "names": [
+        "usbnet_mii_ioctl",
+        "usbnet_nway_reset"
+      ],
+      "role": "Delegate an MII ioctl to the generic MII layer or restart autonegotiation.",
+      "context": "Use as network or ethtool callbacks with the minidriver's MII access methods initialized.",
+      "lifetime": "The operations borrow MII state from usbnet and ioctl data from its caller.",
+      "returns": "The ioctl returns generic_mii_ioctl status. Restart returns -EOPNOTSUPP without mdio_write or mii_nway_restart status otherwise."
+    },
+    {
+      "id": "gadget-usbnet-ethtool-metadata",
+      "names": [
+        "usbnet_get_drvinfo",
+        "usbnet_get_msglevel",
+        "usbnet_set_msglevel"
+      ],
+      "role": "Fill the driver, driver description and USB bus path fields for ethtool, or access the usbnet message mask.",
+      "context": "Use as ethtool callbacks on a live netdev.",
+      "lifetime": "The info helper copies into the caller's structure. The mask is stored in usbnet.",
+      "returns": "usbnet_get_msglevel returns the unsigned mask. The other helpers return no value."
+    },
+    {
+      "id": "gadget-cdc-host-descriptor-parser",
+      "names": [
+        "cdc_parse_cdc_header"
+      ],
+      "role": "Parse CDC class-specific extra descriptors into a typed pointer table and record supported flags such as the Phonet marker.",
+      "context": "Use during USB interface bind with the raw descriptor region and its actual length.",
+      "lifetime": "The caller owns the output structure, which the helper clears. Recognized pointers alias the original descriptor storage and require its lifetime.",
+      "returns": "Returns the count of recognized descriptors or -EINVAL for conflicting duplicates of specific descriptor types. An invalid descriptor length can terminate parsing with the count from the valid prefix."
+    },
+    {
+      "id": "gadget-cdc-host-bind",
+      "names": [
+        "usbnet_generic_cdc_bind",
+        "usbnet_ether_cdc_bind",
+        "usbnet_cdc_bind",
+        "usbnet_cdc_unbind"
+      ],
+      "role": "Bind CDC control and data interfaces, configure endpoint and notification state, and release any companion interface at unbind. usbnet_ether_cdc_bind initializes filtering and usbnet_cdc_bind additionally reads the CDC MAC address.",
+      "context": "Call in sleepable usbnet bind and unbind paths with the interface descriptors and matching USB driver available.",
+      "lifetime": "Successful bind can claim the companion interface and store pointers into descriptor memory. Pair with unbind. If the address read in usbnet_cdc_bind fails it clears the data interface's private pointer and releases that interface before returning.",
+      "returns": "Bind returns zero or negative errno for malformed interface topology, required endpoints, claims or address setup. Unbind returns no value."
+    },
+    {
+      "id": "gadget-cdc-host-status",
+      "names": [
+        "usbnet_cdc_status",
+        "usbnet_cdc_update_filter"
+      ],
+      "role": "Process CDC network-connection and speed notifications, or program the CDC Ethernet packet filter from current netdev receive flags.",
+      "context": "Status runs on notification URB completion. Use the filter helper in sleepable process context, such as deferred receive-mode handling.",
+      "lifetime": "The status URB is borrowed for the callback. The filter request uses the bound CDC control interface.",
+      "returns": "Both return no value. Short notifications are handled internally and the filter helper does not report its control transfer result."
+    },
+    {
+      "id": "gadget-cdc-host-address-fixup",
+      "names": [
+        "usbnet_cdc_zte_rx_fixup"
+      ],
+      "role": "Rewrite the destination Ethernet MAC for the ZTE receive-address quirk when a full header has a locally administered destination.",
+      "context": "Use in the receive fixup callback with a mutable skb and initialized netdev address.",
+      "lifetime": "The skb remains owned by its caller and is modified in place when the quirk applies.",
+      "returns": "Returns one, including when the frame needs no change."
+    },
+    {
+      "id": "gadget-ncm-bind-unbind",
+      "names": [
+        "cdc_ncm_bind_common",
+        "cdc_ncm_unbind"
+      ],
+      "role": "Negotiate CDC NCM or MBIM parameters, claim the data interface when separate, select endpoint settings and initialize NTB aggregation state.",
+      "context": "Use from sleepable usbnet bind and unbind. Supply the desired data alternate setting and driver flags.",
+      "lifetime": "Successful bind owns a per-device NCM context and may hold a companion interface claim. Unbind stops the TX timer and tasklet, releases any companion claim and frees that state.",
+      "returns": "Bind returns zero, -ENOMEM for initial context allocation failure or -ENODEV on common setup failure. Unbind returns no value."
+    },
+    {
+      "id": "gadget-ncm-mbim-setting",
+      "names": [
+        "cdc_ncm_select_altsetting",
+        "cdc_ncm_comm_intf_is_mbim",
+        "cdc_ncm_data_intf_is_mbim"
+      ],
+      "role": "Select a communications alternate setting based on device availability and MBIM preference, or test a communications or data descriptor's MBIM class fields.",
+      "context": "Use while choosing NCM or MBIM binding before applying an alternate setting to hardware.",
+      "lifetime": "These operations borrow the interface or alternate-setting descriptor and do not claim it.",
+      "returns": "Select returns the current or preferred alternate-setting number. The two macros yield boolean predicates."
+    },
+    {
+      "id": "gadget-ncm-mtu",
+      "names": [
+        "cdc_ncm_change_mtu"
+      ],
+      "role": "Update the NCM netdev MTU and request a corresponding device datagram size including the applicable Ethernet header.",
+      "context": "Use as the NCM netdev MTU operation under networking serialization. The datagram update can perform USB control I/O.",
+      "lifetime": "The device keeps its NCM frame and buffer settings. The MTU operation does not resize usbnet RX and TX buffers.",
+      "returns": "Returns zero. The device datagram-size negotiation result is handled internally."
+    },
+    {
+      "id": "gadget-ncm-transmit-aggregation",
+      "names": [
+        "cdc_ncm_fill_tx_frame",
+        "cdc_ncm_tx_fixup"
+      ],
+      "role": "Add packets to an NTB and return completed transfer frames. The fixup wrapper selects the 16-bit or 32-bit no-CRC signature and takes the aggregation lock.",
+      "context": "Use from usbnet TX fixup. A direct fill caller must serialize access to the context. A NULL input asks the aggregation path to flush pending data.",
+      "lifetime": "The aggregation path consumes each input skb and may buffer, copy or free it. The caller owns any completed frame returned for USB submission.",
+      "returns": "Returns a completed skb or NULL when no frame is ready or allocation or setup fails."
+    },
+    {
+      "id": "gadget-ncm-transfer-header-validation",
+      "names": [
+        "cdc_ncm_rx_verify_nth16",
+        "cdc_ncm_rx_verify_nth32"
+      ],
+      "role": "Check the selected transfer header format, signature and maximum block size, and update the receive sequence tracker.",
+      "context": "Use before parsing datagram pointer tables, with a live NCM context and a linear skb associated with its netdev.",
+      "lifetime": "The verifier borrows the skb and mutates only receive sequence state. The returned offset still needs pointer-table validation.",
+      "returns": "Returns the first NDP offset or a negative error for failed checks. Sequence discontinuities are logged."
+    },
+    {
+      "id": "gadget-ncm-datagram-table-validation",
+      "names": [
+        "cdc_ncm_rx_verify_ndp16",
+        "cdc_ncm_rx_verify_ndp32"
+      ],
+      "role": "Check header and datagram pointer-entry sizing for the selected NDP format.",
+      "context": "Supply a nonnegative table offset and a linear receive skb. Validate the signature and individual datagram ranges separately before using them.",
+      "lifetime": "The helper borrows and leaves the skb intact.",
+      "returns": "Returns the number of candidate datagram entries, excluding the final terminator, or -EINVAL."
+    },
+    {
+      "id": "gadget-ncm-receive-framing",
+      "names": [
+        "cdc_ncm_rx_fixup"
+      ],
+      "role": "Parse a received NCM transfer block and deliver copies of valid Ethernet datagrams to usbnet.",
+      "context": "Use as usbnet RX fixup with negotiated NCM state and a linear receive buffer. The fixup bounds pointer-table traversal.",
+      "lifetime": "The caller retains the original transfer skb. Copied datagram skbs transfer to usbnet_skb_return, including any delivered before later parsing fails.",
+      "returns": "Returns one for a processed transfer block or zero on header verification or allocation failure. Individual malformed tables or entries may be skipped."
+    },
+    {
+      "id": "gadget-host-rndis-bind",
+      "names": [
+        "generic_rndis_bind",
+        "rndis_unbind"
+      ],
+      "role": "Set up a USB host RNDIS link with CDC endpoints, issue RNDIS initialization and queries, and halt the device and release its companion interface on unbind.",
+      "context": "Call from sleepable usbnet bind and unbind paths with RNDIS control and data supported by the device.",
+      "lifetime": "The successful bind keeps its CDC companion interface association until unbind. Command workspace belongs to the operation and is freed before returning.",
+      "returns": "Bind returns zero or a negative CDC, command, media-check or allocation error. Unbind returns no value and attempts HALT when allocation succeeds."
+    },
+    {
+      "id": "gadget-host-rndis-command",
+      "names": [
+        "rndis_command"
+      ],
+      "role": "Send an encapsulated RNDIS host command and poll for its matching response when required.",
+      "context": "Use in sleepable probe, disconnect or another serialized RNDIS control path. Provide writable DMA-safe storage large enough for the command and expected response.",
+      "lifetime": "The caller retains the buffer, which is overwritten with the response. Keep the CDC control interface alive and serialize commands sharing the transaction ID and response stream.",
+      "returns": "Returns zero for a matching successful response, -EL3RST for a failed RNDIS status or -ETIMEDOUT for no matching response. Transfer errors can propagate. The no-response command path returns the control transfer result."
+    },
+    {
+      "id": "gadget-host-rndis-status",
+      "names": [
+        "rndis_status"
+      ],
+      "role": "Report an RNDIS interrupt status URB to the debug log.",
+      "context": "Use as the usbnet status completion callback.",
+      "lifetime": "The status URB is borrowed only for the callback.",
+      "returns": "The function returns no value and does not process an encapsulated command response."
+    },
+    {
+      "id": "gadget-host-rndis-framing",
+      "names": [
+        "rndis_rx_fixup",
+        "rndis_tx_fixup"
+      ],
+      "role": "Decode an incoming RNDIS packet batch or prepend an RNDIS packet header to an outgoing Ethernet frame.",
+      "context": "Use as usbnet framing callbacks. TX uses the supplied allocation flags. RX can clone skbs with GFP_ATOMIC.",
+      "lifetime": "TX consumes the input and may return the same or a replacement skb. RX modifies the supplied receive skb and can pass clones to usbnet while the caller retains the last packet.",
+      "returns": "TX returns the framed skb or NULL on allocation failure. RX returns one for delivery through the caller and zero for a rejected packet."
+    },
+    {
+      "id": "gadget-rtl-hardware-revision",
+      "names": [
+        "rtl8152_get_version"
+      ],
+      "role": "Read the Realtek USB Ethernet silicon revision and map it to the driver's RTL_VER constants.",
+      "context": "Use on a live supported interface in a sleepable context because the revision read performs USB control I/O.",
+      "lifetime": "This query borrows the interface and changes no binding ownership.",
+      "returns": "Returns the u8 revision code, including RTL_VER_UNKNOWN for an unrecognized revision or failed identification."
+    },
+    {
+      "id": "gadget-cdc-wdm-subdriver",
+      "names": [
+        "usb_cdc_wdm_register"
+      ],
+      "role": "Register a CDC management subdriver on an interface with the supplied interrupt endpoint, message size, WWAN port type and power callback.",
+      "context": "Call in sleepable probe after validating the interrupt endpoint. The parent driver forwards disconnect, suspend, resume, pre_reset and post_reset to the returned subdriver.",
+      "lifetime": "The returned driver pointer is borrowed. WDM exclusively manages the supplied interrupt endpoint and leaves interface private data available to the parent. Forwarded disconnect releases WDM's per-interface state.",
+      "returns": "Returns the internal usb_driver pointer or an ERR_PTR from WDM setup."
+    },
+    {
+      "id": "gadget-usbatm-device-lifecycle",
+      "names": [
+        "usbatm_usb_probe",
+        "usbatm_usb_disconnect"
+      ],
+      "role": "Set up common USB ATM state and transfer channels with the modem driver's callbacks, or stop heavy initialization and I/O and deregister ATM state.",
+      "context": "Use from sleepable USB interface probe and disconnect. Probe receives the modem mini-driver and USB match ID.",
+      "lifetime": "Successful probe ties a refcounted instance to the interface and can start heavy initialization in a thread. Disconnect synchronizes initialization, stops I/O, calls modem cleanup and drops the probe reference.",
+      "returns": "Probe returns zero or a negative setup or initialization error. Disconnect returns no value."
+    },
+    {
+      "id": "gadget-host-serial-driver-registry",
+      "names": [
+        "__usb_serial_register_drivers",
+        "usb_serial_register_drivers",
+        "usb_serial_deregister_drivers",
+        "module_usb_serial_driver",
+        "usb_serial_module_driver"
+      ],
+      "role": "Register a NULL-terminated family of USB serial drivers and build their shared USB interface driver, or deregister and free it. Module macros generate paired init and exit functions.",
+      "context": "Use in sleepable module lifecycle paths and supply a nonempty driver array with the combined USB ID table. usb_serial_register_drivers supplies THIS_MODULE.",
+      "lifetime": "Keep the driver array, driver objects, ID table and name live until deregistration. The helper owns the generated USB driver and unwinds partially registered serial drivers on failure.",
+      "returns": "Registration returns zero or negative errno from allocation or driver registration. The final driver_attach result is ignored. Deregistration returns no value."
+    },
+    {
+      "id": "gadget-host-serial-port-bus",
+      "names": [
+        "usb_serial_bus_register",
+        "usb_serial_bus_deregister"
+      ],
+      "role": "Register or unregister a serial port driver on the internal usb-serial bus.",
+      "context": "Call from sleepable core driver registration paths after the bus is available.",
+      "lifetime": "The caller owns the driver record. Deregistration frees its dynamic IDs and unregisters the embedded driver.",
+      "returns": "Register returns driver_register status. Deregister returns no value."
+    },
+    {
+      "id": "gadget-host-serial-sibling-interface",
+      "names": [
+        "usb_serial_claim_interface"
+      ],
+      "role": "Claim one additional USB interface for a serial device and remember it as the sibling.",
+      "context": "Call from probe with the serial USB driver's lifetime and companion interface serialized by USB core.",
+      "lifetime": "A successful claim installs the serial object as interface data. The serial core releases the sibling during disconnect and probe unwind.",
+      "returns": "Returns zero, -EBUSY if a sibling is already recorded, or the interface claim error."
+    },
+    {
+      "id": "gadget-host-serial-port-reference",
+      "names": [
+        "usb_serial_port_get_by_minor",
+        "usb_serial_put"
+      ],
+      "role": "Look up a connected serial port by ttyUSB minor and take a reference on its parent serial object.",
+      "context": "Use in sleepable context. A successful lookup returns with serial->disc_mutex held.",
+      "lifetime": "After using the protected port, unlock disc_mutex and eventually balance the serial reference with usb_serial_put. Final put can destroy the parent, release minors and drop device references.",
+      "returns": "Lookup returns a port or NULL for a missing or disconnected minor. Put returns no value."
+    },
+    {
+      "id": "gadget-host-serial-borrowed-pointers",
+      "names": [
+        "to_usb_serial",
+        "to_usb_serial_driver",
+        "to_usb_serial_port",
+        "usb_get_serial_data",
+        "usb_get_serial_port_data",
+        "usb_set_serial_data",
+        "usb_set_serial_port_data"
+      ],
+      "role": "Convert an embedded kref, device_driver or device into its containing serial object, or access private data stored on the serial instance or its port.",
+      "context": "Pass the correct embedded object. Use a live serial or port and synchronize private data changes with disconnect and callbacks.",
+      "lifetime": "Container and getter results are borrowed. Setters store pointers without allocating or releasing their data.",
+      "returns": "Conversions and getters return pointers, and private-data getters can return NULL. Setters return no value."
+    },
+    {
+      "id": "gadget-host-serial-console",
+      "names": [
+        "usb_serial_console_init",
+        "usb_serial_console_disconnect",
+        "usb_serial_console_exit"
+      ],
+      "role": "Register the console when minor zero appears, unregister and clear the console state, or additionally drop the console serial object's reference when its matching port disconnects.",
+      "context": "Use in sleepable USB serial core lifecycle code. Console setup and initial output can run as part of registration.",
+      "lifetime": "The console retains serial state for its selected port. The disconnect helper checks that the serial object's first port owns the console before removing it.",
+      "returns": "These functions return no value. With CONFIG_USB_SERIAL_CONSOLE disabled their inline forms do nothing."
+    },
+    {
+      "id": "gadget-host-serial-logs",
+      "names": [
+        "usb_serial_debug_data",
+        "dev_err_console"
+      ],
+      "role": "Log a USB serial payload at debug level or report a write error with per-call-site suppression for console ports.",
+      "context": "Use with a live port and readable payload bytes. The console error macro limits recursion from repeatedly logging over the same port.",
+      "lifetime": "There is no new ownership of the device, data or format arguments.",
+      "returns": "The helpers have logging side effects and supply no I/O status."
+    },
+    {
+      "id": "gadget-host-serial-core-power",
+      "names": [
+        "usb_serial_suspend",
+        "usb_serial_resume"
+      ],
+      "role": "Coordinate suspend across serial interfaces, invoke the minidriver PM hooks and poison or unpoison port URBs.",
+      "context": "Use as paired USB interface PM callbacks. The first suspend and final resume perform the transition for a device with claimed sibling interfaces.",
+      "lifetime": "The serial instance remains bound across PM. Without a specific resume callback, the core uses generic serial resume.",
+      "returns": "Suspend returns zero or the minidriver suspend errno. Resume returns zero or the selected resume callback's result."
+    },
+    {
+      "id": "gadget-host-serial-generic-driver",
+      "names": [
+        "usb_serial_generic_register",
+        "usb_serial_generic_deregister"
+      ],
+      "role": "Register or deregister the optional generic usbserial device driver and its configured vendor and product match.",
+      "context": "Call from sleepable usbserial core initialization and exit.",
+      "lifetime": "The core retains the generic driver's static table and owns the shared USB registration until its deregistration.",
+      "returns": "Register returns zero or a registration error. Deregister returns no value. Without CONFIG_USB_SERIAL_GENERIC, registration returns zero and deregistration does nothing."
+    },
+    {
+      "id": "gadget-host-serial-generic-open-close",
+      "names": [
+        "usb_serial_generic_open",
+        "usb_serial_generic_close"
+      ],
+      "role": "Clear the RX throttle and start bulk reads on open, or stop bulk reads and writes and discard buffered TX on close.",
+      "context": "Use as sleepable serial open and close callbacks. Close uses usb_kill_urb and the port must no longer accept writers.",
+      "lifetime": "URBs belong to the port across opens. Close waits for their completion paths before clearing buffered writes.",
+      "returns": "Open returns zero or a receive submission errno. Close returns no value."
+    },
+    {
+      "id": "gadget-host-serial-generic-send",
+      "names": [
+        "usb_serial_generic_write",
+        "usb_serial_generic_write_start",
+        "usb_serial_generic_prepare_write_buffer"
+      ],
+      "role": "Copy user stream data into the write FIFO, submit available bulk OUT URBs, or move FIFO bytes into a supplied transfer buffer.",
+      "context": "Use generic write from the TTY write path, write_start with GFP flags appropriate to its caller, and prepare_write_buffer in the minidriver write preparation callback.",
+      "lifetime": "Write copies data into port-owned storage. Start runs a serialized submit loop. A submit failure can occur after bytes have already been removed from the FIFO.",
+      "returns": "Write returns bytes accepted or negative errno, including -ENODEV when there is no bulk OUT endpoint. Start returns zero on success or when another start is active, or a submit errno. Prepare returns bytes dequeued."
+    },
+    {
+      "id": "gadget-host-serial-generic-drain",
+      "names": [
+        "usb_serial_generic_write_room",
+        "usb_serial_generic_chars_in_buffer",
+        "usb_serial_generic_wait_until_sent"
+      ],
+      "role": "Read available FIFO space or total pending buffered and submitted bytes, or poll the minidriver's tx_empty until transmission drains.",
+      "context": "Use room and buffered-byte queries on a live TTY. wait_until_sent is interruptible sleepable polling and treats zero timeout as unbounded.",
+      "lifetime": "The routines borrow the TTY and port and take no ownership of pending data.",
+      "returns": "The queries return byte counts or zero when no bulk OUT endpoint exists. The wait returns no value after draining, a signal or timeout."
+    },
+    {
+      "id": "gadget-host-serial-generic-receive-submit",
+      "names": [
+        "usb_serial_generic_submit_read_urbs",
+        "usb_serial_generic_throttle",
+        "usb_serial_generic_unthrottle"
+      ],
+      "role": "Submit idle bulk IN URBs, pause completion-path resubmission, or clear the pause and restart reads.",
+      "context": "Use the submit helper and unthrottle in sleepable context. Even with caller-supplied GFP flags, the submit failure path calls usb_kill_urb. Throttle only sets a flag.",
+      "lifetime": "Receive URBs remain port-owned. Submit failure kills the processed portion of the URB array before returning.",
+      "returns": "Submit returns zero or a submission errno. The TTY throttle callbacks return no value, and unthrottle does not return the restart result."
+    },
+    {
+      "id": "gadget-host-serial-generic-receive-completion",
+      "names": [
+        "usb_serial_generic_read_bulk_callback",
+        "usb_serial_generic_process_read_urb"
+      ],
+      "role": "Handle bulk IN completion and resubmit when appropriate, or deliver the completed URB bytes into the TTY flip buffer and handle active SysRq characters.",
+      "context": "Use in USB completion context with the port supplied as urb context. The read callback calls the minidriver process_read_urb hook on successful completion.",
+      "lifetime": "Port storage owns the URB and its buffer. The process helper copies bytes to TTY storage. Completion marks the URB free before attempting resubmission.",
+      "returns": "Both return no value. The callback leaves the request idle after unlink, shutdown, endpoint stall or throttling."
+    },
+    {
+      "id": "gadget-host-serial-generic-send-completion",
+      "names": [
+        "usb_serial_generic_write_bulk_callback",
+        "usb_serial_port_softint"
+      ],
+      "role": "Account for a completed bulk OUT URB, resume queued writes when permitted and schedule TTY wakeup work.",
+      "context": "Use from the USB completion path or a minidriver wanting deferred TTY notification.",
+      "lifetime": "The port owns the URB and scheduled work. Completion recycles the URB slot, and teardown must drain the work before freeing the port.",
+      "returns": "Both return no value. The completion callback exits after unlink, shutdown or endpoint stall without starting further writes."
+    },
+    {
+      "id": "gadget-host-serial-generic-resume",
+      "names": [
+        "usb_serial_generic_resume"
+      ],
+      "role": "Restart reads and queued writes for initialized serial TTY ports.",
+      "context": "Use as the fallback resume callback after the core unpoisons the URBs. Submission can invoke sleepable error cleanup.",
+      "lifetime": "The serial core owns the ports and their URB storage across the PM transition.",
+      "returns": "Returns zero or -EIO when one or more ports fail to restart. Other ports may already be active."
+    },
+    {
+      "id": "gadget-host-serial-modem-counters",
+      "names": [
+        "usb_serial_generic_tiocmiwait",
+        "usb_serial_generic_get_icount"
+      ],
+      "role": "Wait for selected modem status counters to change or copy the current counters for the TTY ioctl.",
+      "context": "Wait can sleep interruptibly. The minidriver must update modem counters under port->lock and wake the modem-status wait queue when they change.",
+      "lifetime": "The port owns counters. Get copies a snapshot, and wait retains no new reference beyond the active ioctl.",
+      "returns": "Get returns zero. Wait returns zero for a requested change, -EIO after hangup or a negative interruption error."
+    },
+    {
+      "id": "gadget-host-serial-sysrq",
+      "names": [
+        "usb_serial_handle_sysrq_char",
+        "usb_serial_handle_break"
+      ],
+      "role": "Use a console break to arm or clear a timed SysRq window and consume an eligible character for SysRq handling.",
+      "context": "Use with a live serial port from receive status or data handling. Console and Magic SysRq support must both be configured for active behavior.",
+      "lifetime": "SysRq state is held on the port. These functions retain no received byte storage.",
+      "returns": "Returns one when a break or character was consumed, zero otherwise. When either CONFIG_USB_SERIAL_CONSOLE or CONFIG_MAGIC_SYSRQ is absent both stubs return zero."
+    },
+    {
+      "id": "gadget-host-serial-carrier",
+      "names": [
+        "usb_serial_handle_dcd_change"
+      ],
+      "role": "Forward a carrier-detect transition to the line discipline, wake opens on carrier assertion and hang up on carrier loss with CLOCAL clear.",
+      "context": "Use from modem-status handling with a live port and the relevant TTY if there is one.",
+      "lifetime": "The callback briefly references the line discipline. It may trigger hangup, so the caller must manage its TTY reference.",
+      "returns": "The function returns no value."
+    },
+    {
+      "id": "gadget-wwan-port-lifecycle",
+      "names": [
+        "usb_wwan_port_probe",
+        "usb_wwan_port_remove"
+      ],
+      "role": "Create or release the per-port WWAN buffers, URB slots and delayed-write state for a serial port.",
+      "context": "Use in sleepable port probe and remove callbacks. Initialize the per-interface WWAN private data first.",
+      "lifetime": "A successful probe installs port-private state and requires teardown after URBs are quiescent. Probe releases partial allocations when buffer setup fails.",
+      "returns": "Probe returns zero, -ENODEV if a bulk direction is unavailable or -ENOMEM if port or buffer allocation fails. Probe can return zero with unallocated URB slots. Remove returns no value."
+    },
+    {
+      "id": "gadget-wwan-open-close",
+      "names": [
+        "usb_wwan_open",
+        "usb_wwan_close"
+      ],
+      "role": "Start optional interrupt and bulk receive requests when a WWAN port opens, or drain deferred transmit activity and kill its URBs on close.",
+      "context": "Use as sleepable TTY port callbacks with initialized WWAN port and interface state.",
+      "lifetime": "Open balances the serial core's runtime PM get. Close replenishes that reference without resuming and releases outstanding PM use for its canceled delayed TX. The active port count controls remote wakeup.",
+      "returns": "Open returns zero and logs submit failures. Close returns no value."
+    },
+    {
+      "id": "gadget-wwan-transmit",
+      "names": [
+        "usb_wwan_write",
+        "usb_wwan_write_room",
+        "usb_wwan_chars_in_buffer"
+      ],
+      "role": "Copy outgoing bytes into free transmit slots, submit or defer them according to suspend state, and report room or pending bytes.",
+      "context": "Use as USB serial TTY transmit callbacks on an open WWAN port. Write uses GFP_ATOMIC submissions and async runtime PM calls.",
+      "lifetime": "The source is copied to port-owned URB buffers. Busy slots remain owned by the transmit path until completion or cancellation.",
+      "returns": "Write returns accepted bytes, including a short count on failure to acquire or submit a slot. The queries return available capacity and pending byte count respectively."
+    },
+    {
+      "id": "gadget-wwan-modem-control",
+      "names": [
+        "usb_wwan_dtr_rts",
+        "usb_wwan_tiocmset",
+        "usb_wwan_tiocmget"
+      ],
+      "role": "Drive or query the WWAN modem-control lines, using an optional CDC control-line-state setup transaction for output changes.",
+      "context": "Use from appropriate TTY modem-control callbacks. Output setters that send setup can sleep.",
+      "lifetime": "The port stores modem state, and the output flags can be updated before a send fails.",
+      "returns": "tiocmget returns a TIOCM bit mask. tiocmset returns -EINVAL when setup is disabled or the setup operation status. dtr_rts returns no value."
+    },
+    {
+      "id": "gadget-wwan-power",
+      "names": [
+        "usb_wwan_suspend",
+        "usb_wwan_resume"
+      ],
+      "role": "Stop WWAN URBs for suspend and resubmit receive and delayed transmit requests for open ports on resume.",
+      "context": "Use as USB serial minidriver PM hooks in a CONFIG_PM build. The suspend path is sleepable.",
+      "lifetime": "Delayed writes remain anchored with runtime PM accounting until submission or cleanup. Resume clears suspended state even if some URBs fail.",
+      "returns": "Suspend returns zero or -EBUSY when autosuspend sees TX in flight. Resume returns zero or -EIO when restarting any request fails."
+    },
+    {
+      "id": "gadget-rtsx-package",
+      "names": [
+        "CHECK_PKG"
+      ],
+      "role": "Test the Realtek card reader's recorded package type against the requested package constant.",
+      "context": "Use after the reader has identified its hardware package.",
+      "lifetime": "The controller pointer is borrowed.",
+      "returns": "Expands to a boolean comparison."
+    },
+    {
+      "id": "gadget-rtsx-command-build",
+      "names": [
+        "rtsx_usb_cmd_hdr_tag",
+        "rtsx_usb_init_cmd",
+        "rtsx_usb_add_cmd"
+      ],
+      "role": "Write the Realtek command signature, initialize a batch header and index, or append an encoded four-byte register command.",
+      "context": "Use before sending a command batch and serialize accesses to the reader's shared command and response buffers.",
+      "lifetime": "The card-reader parent owns these buffers. Reinitializing begins a new batch and discards the previous command index.",
+      "returns": "These operations return no value. rtsx_usb_add_cmd leaves the buffer unchanged when the batch is full."
+    },
+    {
+      "id": "gadget-rtsx-command-submit",
+      "names": [
+        "rtsx_usb_send_cmd",
+        "rtsx_usb_get_rsp"
+      ],
+      "role": "Send an assembled Realtek batch with the stage flag, or receive the response into the shared reader response buffer.",
+      "context": "These bulk transfers can sleep. Serialize the entire command and response exchange. Supply a positive response length that fits the buffer after four-byte alignment.",
+      "lifetime": "The controller retains cmd_buf and rsp_buf. The caller must consume the response before another operation reuses it.",
+      "returns": "Both return zero or a transfer errno. Get returns -EINVAL for a nonpositive length. Send attempts to clear the controller FSM error after a failed transfer."
+    },
+    {
+      "id": "gadget-rtsx-bulk-transfer",
+      "names": [
+        "rtsx_usb_transfer_data"
+      ],
+      "role": "Synchronously transfer data on a Realtek bulk pipe using the linear path or a scatterlist with a supplied entry count.",
+      "context": "Call in sleepable context with the controller available. Serialize the reader's shared scatter-gather request and timer state. The timeout is at least 600 ms.",
+      "lifetime": "Keep the DMA-capable buffer or scatterlist live until the transfer returns. The helper writes actual transfer length when requested.",
+      "returns": "Returns zero or negative errno from the transfer path."
+    },
+    {
+      "id": "gadget-rtsx-ppbuf-transfer",
+      "names": [
+        "rtsx_usb_read_ppbuf",
+        "rtsx_usb_write_ppbuf"
+      ],
+      "role": "Read or write sequential registers in the Realtek ping-pong buffer through the shared command and response workspace.",
+      "context": "Use in sleepable context with a non-NULL caller buffer and a valid size within the reader workspace and protocol bounds.",
+      "lifetime": "The caller owns the input or output array. Serialize the underlying reader command buffer traffic.",
+      "returns": "Returns zero, -EINVAL for an invalid buffer or command size, or a transfer errno."
+    },
+    {
+      "id": "gadget-rtsx-ep0-register-access",
+      "names": [
+        "rtsx_usb_ep0_write_register",
+        "rtsx_usb_ep0_read_register",
+        "rtsx_usb_turn_on_led",
+        "rtsx_usb_turn_off_led"
+      ],
+      "role": "Access Realtek chip registers through a synchronous vendor request on ep0. The LED helpers use masked writes to the card GPIO register.",
+      "context": "Use in sleepable context with the USB device live. Supply output storage for a read.",
+      "lifetime": "The caller owns the read output. A read updates it from an internal zero-initialized buffer even if the transfer reports an error.",
+      "returns": "Read returns the actual byte count, with one expected for a complete read, or negative errno including -EINVAL for NULL and -ENOMEM. The write and LED functions return zero or a control transfer error."
+    },
+    {
+      "id": "gadget-rtsx-error-clear",
+      "names": [
+        "rtsx_usb_clear_fsm_err",
+        "rtsx_usb_clear_dma_err"
+      ],
+      "role": "Issue Realtek vendor register writes to clear state-machine errors or flush FIFO state and reset DMA.",
+      "context": "These synchronous ep0 operations can sleep. Coordinate recovery with other activity using the same hardware.",
+      "lifetime": "The hardware remains owned by the card-reader parent.",
+      "returns": "The helpers return no value and discard the vendor transfer statuses."
+    },
+    {
+      "id": "gadget-rtsx-bulk-register-access",
+      "names": [
+        "rtsx_usb_read_register",
+        "rtsx_usb_write_register"
+      ],
+      "role": "Build a Realtek register batch, issue bulk transfer and, for a read, collect one register value from the response.",
+      "context": "Use from sleepable card-reader operations while serializing the common command and response workspace.",
+      "lifetime": "The controller owns the scratch buffers and the read result is copied to optional caller output storage.",
+      "returns": "Returns zero or a command or response transfer errno."
+    },
+    {
+      "id": "gadget-rtsx-card-clock",
+      "names": [
+        "rtsx_usb_switch_clock"
+      ],
+      "role": "Program the card clock, spread-spectrum depth and optional initial, doubled or variable-phase modes.",
+      "context": "Use in sleepable card-reader configuration while serializing hardware and command buffer access.",
+      "lifetime": "The reader tracks the programmed clock rate. A failed multi-register update can leave a partial hardware change.",
+      "returns": "Returns zero on success or a skipped clock update, -EINVAL for an unsupported divider result, or a USB register transfer error."
+    },
+    {
+      "id": "gadget-rtsx-card-presence",
+      "names": [
+        "rtsx_usb_get_card_status",
+        "rtsx_usb_card_exclusive_check"
+      ],
+      "role": "Poll the reader for card presence through its configured control or bulk path, or check whether another card type occupies incompatible slots.",
+      "context": "Call in sleepable card operations. Pass valid status storage or a supported SD or Memory Stick card selector.",
+      "lifetime": "The reader owns its status and temporary buffers. The status query copies the result to caller storage.",
+      "returns": "Status returns zero or negative errno, including -EINVAL for NULL. The exclusive check returns -EIO for conflicting card presence and zero if clear or the status query itself fails."
+    },
+    {
+      "id": "gadget-storage-quirk-flags",
+      "names": [
+        "US_DO_ALL_FLAGS",
+        "US_FLAG",
+        "usb_stor_adjust_quirks",
+        "usb_usual_ignore_device"
+      ],
+      "role": "Define or enumerate USB mass-storage quirks, apply configured per-device overrides to the supported flag mask, or apply the legacy driver's device exclusion table.",
+      "context": "Use during mass-storage binding after descriptors are available. US_DO_ALL_FLAGS expands using the current US_FLAG mapping, whose header definition for the enumeration is scoped to that expansion.",
+      "lifetime": "The flag word is caller-owned and updated in place. The device and ignore table are borrowed.",
+      "returns": "The macros expand to the flag declarations or caller-selected mapping. Adjust returns no value. Ignore returns -ENXIO for an excluded VID, PID and revision, or zero."
+    },
+    {
+      "id": "gadget-storage-host-template",
+      "names": [
+        "usb_stor_host_template_init"
+      ],
+      "role": "Initialize a subdriver's SCSI host template from USB storage defaults and assign its name, proc name and owner module.",
+      "context": "Use before passing the template to mass-storage probe.",
+      "lifetime": "The caller owns the template. Keep its driver name and module valid for the host's use.",
+      "returns": "The function returns no value."
+    },
+    {
+      "id": "gadget-storage-device-probe",
+      "names": [
+        "usb_stor_probe1",
+        "usb_stor_probe2",
+        "usb_stor_disconnect"
+      ],
+      "role": "Allocate and configure a SCSI host and its USB storage private state, publish it and schedule LUN scanning, or quiesce and remove it at disconnect.",
+      "context": "Use in sleepable USB probe and disconnect paths. A subdriver can customize the transport and protocol between probe1 and probe2. Supply both before probe2.",
+      "lifetime": "Probe1 gives access to the provisional us_data on success. Probe2 releases the provisional state on failure. After success, disconnect owns host removal and resource release.",
+      "returns": "Both probe stages return zero or negative errno. With CONFIG_HIGHMEM, probe1 rejects a host controller without usable DMA with -EINVAL. Probe2 returns -ENXIO when transport or protocol is missing. Disconnect returns no value."
+    },
+    {
+      "id": "gadget-storage-device-power",
+      "names": [
+        "usb_stor_suspend",
+        "usb_stor_resume",
+        "usb_stor_reset_resume"
+      ],
+      "role": "Run the optional storage suspend and resume hook under command serialization, or report a bus reset after reset-resume.",
+      "context": "Use as USB PM callbacks in a CONFIG_PM build. The normal suspend and resume operations can wait on the device mutex.",
+      "lifetime": "The bound storage instance and SCSI host stay live during the callback.",
+      "returns": "The callbacks return zero."
+    },
+    {
+      "id": "gadget-storage-port-reset-hooks",
+      "names": [
+        "usb_stor_pre_reset",
+        "usb_stor_post_reset"
+      ],
+      "role": "Prevent SCSI commands from running across a USB port reset and report the completed reset to the SCSI core.",
+      "context": "Use as a paired USB reset callback. Pre-reset may sleep while acquiring the device mutex.",
+      "lifetime": "Pre-reset leaves dev_mutex held. Post-reset reports the reset and releases it.",
+      "returns": "Both callbacks return zero."
+    },
+    {
+      "id": "gadget-storage-control-message",
+      "names": [
+        "usb_stor_control_msg",
+        "usb_stor_clear_halt"
+      ],
+      "role": "Run a synchronous storage control transfer with timeout and early abort support, or send CLEAR_FEATURE for an endpoint and reset its host-side state.",
+      "context": "Use in sleepable, serialized transport or recovery context. usb_stor_control_msg takes a timeout in jiffies. Clear-halt avoids an extra endpoint status request.",
+      "lifetime": "The routines reuse the storage instance's URB and setup buffer. The caller keeps any data buffer live until return.",
+      "returns": "usb_stor_control_msg returns the actual byte count or negative errno. Clear-halt returns the control status, normally zero on success, or negative errno."
+    },
+    {
+      "id": "gadget-storage-transfer-status",
+      "names": [
+        "usb_stor_ctrl_transfer",
+        "usb_stor_bulk_transfer_buf",
+        "usb_stor_bulk_transfer_sg",
+        "usb_stor_bulk_srb"
+      ],
+      "role": "Transfer storage control or bulk data and classify completion into USB_STOR_XFER results. The bulk helpers use a linear buffer, caller-specified scatterlist, or the SCSI command payload.",
+      "context": "Call in sleepable, serialized storage command context with the correct pipe and transfer storage ready.",
+      "lifetime": "The helpers borrow buffers during completion. usb_stor_bulk_transfer_buf can write the actual byte count. usb_stor_bulk_transfer_sg writes residual bytes when requested and usb_stor_bulk_srb updates the SCSI residual.",
+      "returns": "Returns USB_STOR_XFER_GOOD, SHORT, STALLED, LONG or ERROR as applicable. Use storage transfer classifications when checking the returned status."
+    },
+    {
+      "id": "gadget-storage-transport-command",
+      "names": [
+        "usb_stor_CB_transport",
+        "usb_stor_Bulk_transport"
+      ],
+      "role": "Execute a SCSI command through Control/Bulk or CBI, or through the USB Bulk-Only command, data and status phases.",
+      "context": "Use as a storage transport callback in sleepable serialized command context, with configured control, bulk and optional status pipes.",
+      "lifetime": "The transport borrows and may update the SCSI command and its payload residual. It reuses per-device command and status storage.",
+      "returns": "Returns USB_STOR_TRANSPORT_GOOD, FAILED or ERROR. Bulk can also return USB_STOR_TRANSPORT_NO_SENSE when it has supplied sense data itself."
+    },
+    {
+      "id": "gadget-storage-transport-reset",
+      "names": [
+        "usb_stor_CB_reset",
+        "usb_stor_Bulk_reset"
+      ],
+      "role": "Issue the protocol-specific USB mass-storage reset through ep0, wait for recovery and clear halts on both bulk endpoints.",
+      "context": "Use from the sleepable storage transport recovery path under command serialization.",
+      "lifetime": "These routines reuse live storage command resources and abort their recovery delay when disconnect begins.",
+      "returns": "Returns the control or clear-halt result, normally zero, or negative errno. Returns -EIO when disconnect prevents or interrupts reset."
+    },
+    {
+      "id": "gadget-storage-transparent-command",
+      "names": [
+        "usb_stor_transparent_scsi_command"
+      ],
+      "role": "Forward the SCSI CDB as supplied through the chosen USB storage transport and common result handling.",
+      "context": "Use as the transparent SCSI protocol handler from the serialized sleepable command path.",
+      "lifetime": "The storage core retains its SCSI command and transport buffers until command completion.",
+      "returns": "The function returns no value. The core records command status, sense and residual on the SCSI command."
+    },
+    {
+      "id": "gadget-storage-copy-command-buffer",
+      "names": [
+        "usb_stor_access_xfer_buf",
+        "usb_stor_set_xfer_buf"
+      ],
+      "role": "Copy between linear storage and the command's scatterlist. The access form supports a caller-supplied cursor and the set form writes from the beginning.",
+      "context": "Use while the SCSI command and transfer pages are live. Start a new access sequence with a NULL scatterlist cursor and offset zero.",
+      "lifetime": "The caller owns the linear buffer and command payload. Access advances its cursor. Set records a SCSI residual when less than the full command buffer is written.",
+      "returns": "Access returns bytes copied. Set returns no value."
+    },
+    {
+      "id": "gadget-storage-inquiry-response",
+      "names": [
+        "fill_inquiry_response",
+        "usb_stor_sense_invalidCDB"
+      ],
+      "role": "Fill standard SCSI INQUIRY identification fields from the device and unusual-device table, or use the fixed Illegal Request sense bytes for an invalid CDB field.",
+      "context": "Call the inquiry helper with a writable response at least 36 bytes long and the current storage command configured. Use the sense data as a template.",
+      "lifetime": "The inquiry helper copies into the current command payload. The exported sense array has static lifetime and should be copied before editing the response.",
+      "returns": "The inquiry helper returns no value and skips short input. The sense object is an 18-byte array."
+    },
+    {
+      "id": "gadget-storage-debug-log",
+      "names": [
+        "usb_stor_dbg"
+      ],
+      "role": "Emit a USB mass-storage diagnostic associated with the current device.",
+      "context": "Use only with a live storage instance and matching printf arguments. The log depends on CONFIG_USB_STORAGE_DEBUG.",
+      "lifetime": "The function borrows the storage context and its formatting arguments for the call.",
+      "returns": "The function returns no value."
+    },
+    {
+      "id": "gadget-usbip-debug",
+      "names": [
+        "usbip_debug_flag",
+        "dev_attr_usbip_debug",
+        "usbip_dump_header",
+        "usbip_dump_urb"
+      ],
+      "role": "Expose the shared USB/IP debug mask and sysfs attribute and print USB/IP header or URB diagnostics.",
+      "context": "Use the sysfs attribute from device registration and use dumps with live input in a diagnostic path. The default mask is all enabled with CONFIG_USBIP_DEBUG and zero otherwise.",
+      "lifetime": "The mask and attribute have static lifetime. Dump routines borrow the objects being printed.",
+      "returns": "Dump routines return no value. The attribute show emits the hexadecimal mask and store returns the input count or -EINVAL on parse failure."
+    },
+    {
+      "id": "gadget-usbip-socket-receive",
+      "names": [
+        "usbip_recv"
+      ],
+      "role": "Receive the requested byte count from the connected USB/IP socket using a blocking receive loop.",
+      "context": "Use in the sleepable receive-thread path with a live socket, writable buffer and positive size.",
+      "lifetime": "The caller retains socket and buffer ownership. A failed receive can leave a partial buffer filled.",
+      "returns": "Returns the number of bytes requested on success, zero on end of stream or negative errno. Invalid socket, buffer or zero size yields -EINVAL."
+    },
+    {
+      "id": "gadget-usbip-urb-header",
+      "names": [
+        "usbip_pack_pdu",
+        "usbip_header_correct_endian"
+      ],
+      "role": "Translate USB/IP submit and submit-response fields between URB and PDU, and convert supported submit and unlink headers between CPU and network byte order.",
+      "context": "Use pack with CPU-order headers and endian conversion in the direction indicated by its send argument. Use correctly allocated URB storage for incoming completions.",
+      "lifetime": "The operations mutate supplied objects in place and transfer no ownership. Unpacking a response can zero an invalid returned isochronous packet count.",
+      "returns": "Both return no value. Unexpected command types are logged."
+    },
+    {
+      "id": "gadget-usbip-iso-descriptor-encode",
+      "names": [
+        "usbip_alloc_iso_desc_pdu"
+      ],
+      "role": "Copy an isochronous URB's packet descriptors into a wire-order USB/IP descriptor array.",
+      "context": "Call in sleepable transmit context with a valid packet count and a length output pointer.",
+      "lifetime": "The caller owns the returned array and frees it with kfree. The URB stays caller-owned.",
+      "returns": "Returns an allocated array and writes its byte length, or returns NULL on allocation failure."
+    },
+    {
+      "id": "gadget-usbip-iso-descriptor-receive",
+      "names": [
+        "usbip_recv_iso"
+      ],
+      "role": "Receive and unpack USB/IP isochronous descriptors into the URB and check packet counts and lengths.",
+      "context": "Run in sleepable socket receive context after setting the URB's pipe, packet count and transfer lengths from the validated transaction.",
+      "lifetime": "The caller owns the URB and makes sure it has storage for the supplied packet count. The temporary receive buffer is freed before the call returns and URB state can be partially updated on an error.",
+      "returns": "Returns received descriptor bytes or zero for a non-isochronous pipe. Invalid packet layout can return -EPROTO, allocation failure returns -ENOMEM, and stream or length-total failure returns -EPIPE and schedules an error event."
+    },
+    {
+      "id": "gadget-usbip-iso-padding",
+      "names": [
+        "usbip_pad_iso"
+      ],
+      "role": "Expand a compacted isochronous payload in place by moving each later packet back to its recorded transfer buffer offset.",
+      "context": "Call after receiving and decoding both payload and packet descriptors. The URB must have a writable linear transfer buffer.",
+      "lifetime": "The URB and buffer remain owned by the caller. The helper can stop after modifying a suffix if a later range check fails.",
+      "returns": "The function returns no value. Invalid source or destination ranges are logged and stop padding."
+    },
+    {
+      "id": "gadget-usbip-transfer-payload",
+      "names": [
+        "usbip_recv_xbuff"
+      ],
+      "role": "Receive the USB/IP data payload into the URB's linear buffer or its scatterlist, using the transfer length for received server OUT and the actual length for received client IN.",
+      "context": "Use from the sleepable receiver after URB direction and lengths are prepared. Keep the connected socket, URB and writable payload buffers live.",
+      "lifetime": "Input data is written directly to the caller-owned transfer storage and partial bytes can remain after failure.",
+      "returns": "Returns payload bytes or zero when this side or direction has no payload. A socket, sizing or short-receive error adds a TCP error event and returns -EPIPE."
+    },
+    {
+      "id": "gadget-usbip-event-initialize-stop",
+      "names": [
+        "usbip_start_eh",
+        "usbip_stop_eh"
+      ],
+      "role": "Initialize per-device USB/IP event state or wait for pending teardown events other than the terminal BYE bit.",
+      "context": "Initialize before producers can add events. Stop uses an interruptible wait and belongs to the sleepable removal path after blocking further producers.",
+      "lifetime": "The workqueue borrows its usbip_device pointer. Maintain device lifetime through event processing and account for the stop wait's interruptible behavior.",
+      "returns": "Start returns zero. Stop returns no value and does not report interruption from its wait."
+    },
+    {
+      "id": "gadget-usbip-event-queue",
+      "names": [
+        "usbip_event_add",
+        "usbip_event_happened",
+        "usbip_in_eh"
+      ],
+      "role": "Set and defer USB/IP shutdown, reset and unusable handling, test whether the device has event bits, or test whether a task is the event worker.",
+      "context": "Event add and query can run in atomic context. Event callbacks run on the shared worker in process context.",
+      "lifetime": "The queue borrows the USB/IP device. Repeated adds coalesce and a terminal BYE blocks later additions. Allocation failure can leave event bits set without a newly queued work entry.",
+      "returns": "Add returns no value. usbip_event_happened returns one if any event bit is set and zero otherwise. usbip_in_eh returns one for the worker task and zero otherwise."
+    },
+    {
+      "id": "gadget-xen-pipe-address",
+      "names": [
+        "xenusb_pipeportnum",
+        "xenusb_setportnum_pipe",
+        "xenusb_pipedevice",
+        "xenusb_pipeendpoint"
+      ],
+      "role": "Extract a Xen USB virtual port, device address or endpoint number, or insert the port into the pipe word.",
+      "context": "Use when composing or interpreting ring requests. Provide an in-range port and clear the low port bits before setting a replacement.",
+      "lifetime": "The macros operate on integer values and hold no ring grant or request references.",
+      "returns": "Getters return the masked numeric field. xenusb_setportnum_pipe returns the word ORed with the supplied port."
+    },
+    {
+      "id": "gadget-xen-pipe-direction",
+      "names": [
+        "xenusb_pipein",
+        "xenusb_pipeout"
+      ],
+      "role": "Read USB transfer direction from the Xen USB pipe word.",
+      "context": "Use when interpreting a ring request's pipe field.",
+      "lifetime": "The macros borrow no objects and alter no state.",
+      "returns": "xenusb_pipein returns the masked IN direction bit. xenusb_pipeout returns one for OUT and zero otherwise."
+    },
+    {
+      "id": "gadget-xen-pipe-operation",
+      "names": [
+        "xenusb_pipeunlink",
+        "xenusb_pipesubmit",
+        "xenusb_setunlink_pipe"
+      ],
+      "role": "Distinguish a Xen USB unlink ring request from a submit request, or mark a pipe word as unlink.",
+      "context": "Use when decoding or preparing the virtual USB ring request. The ring request carries the target ID separately.",
+      "lifetime": "These macros act only on the pipe word. They do not submit or cancel the referenced transfer.",
+      "returns": "xenusb_pipeunlink returns the masked unlink bit, xenusb_pipesubmit returns its logical inverse and xenusb_setunlink_pipe returns the pipe with the bit set."
+    },
+    {
+      "id": "gadget-xen-pipe-transfer-type",
+      "names": [
+        "xenusb_pipetype",
+        "xenusb_pipeisoc",
+        "xenusb_pipeint",
+        "xenusb_pipectrl",
+        "xenusb_pipebulk"
+      ],
+      "role": "Decode the two Xen USB transfer-type bits and test for isochronous, interrupt, control or bulk I/O.",
+      "context": "Use when selecting the handler for a decoded Xen USB ring request.",
+      "lifetime": "These macros operate on the supplied integer and do not access the ring.",
+      "returns": "xenusb_pipetype returns the encoded type from zero through three. The type-specific predicates return one for a match and zero otherwise."
+    }
+  ]
+}

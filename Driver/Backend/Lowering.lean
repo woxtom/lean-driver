@@ -37,6 +37,9 @@ def lower : Stmt → CStmt
   | .skip => .skip
   | .seq first next => .seq (lower first) (lower next)
   | .assign slot value => .set slot (lowerExpr value)
+  | .dmaPublish value => .dmaPublish (lowerExpr value)
+  | .dmaComplete => .dmaComplete
+  | .dmaConsume slot => .dmaConsume slot
   | .load slot offset => .readl slot (lowerExpr offset)
   | .store ofs value => .writel (lowerExpr ofs) (lowerExpr value)
   | .ite cond yes no => .ite (lowerExpr cond) (lower yes) (lower no)

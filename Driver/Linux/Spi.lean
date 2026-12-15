@@ -1,6 +1,12 @@
 import Driver.Linux.Platform
+import Driver.Subsystems.Spi
 
 namespace Driver.Linux.Spi
+
+open Driver.Spi
+
+private def coreName : SpiOp → String
+  | .transferByte => "spi_byte_core"
 
 private def abi : String :=
 r#"static size_t lean_max_transfer(struct spi_device *spi)
@@ -56,12 +62,12 @@ static int lean_register(struct device *dev, struct lean_device *d)
 
 "#
 
-def binding (mmioBytes : Nat) (spiByte : Callback) : Binding where
+def binding (mmioBytes : Nat) (body : SpiOp → Stmt) : Binding where
   driverName := "poll-spi"
   compatible := "lean-demo,poll-spi"
   description := "Lean polling SPI controller prototype"
   mmioBytes := mmioBytes
-  callbacks := [⟨"spi_byte_core", spiByte⟩]
+  callbacks := SpiOp.all.map fun op => ⟨coreName op, ⟨op.argc, none, body op⟩⟩
   extraHeaders := ["linux/spi/spi.h"]
   extraMembers := []
   abiDefinitions := abi

@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""Plan or build a proof-carrying USB driver using its two public Lean files."""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+CATALOG = ROOT / "docs/usb/capabilities.json"
+
+
+def plan(catalog, args):
+    features = {item["id"]: item for item in catalog["capabilities"]}
+    selected = []
+    available = {item["id"] for item in catalog["profiles"]}
+    unknown = []
+    for name in args.requirements:
+        if name not in features:
+            unknown.append(name)
+            available.clear()
+            continue
+        item = features[name]
+        selected.append(item)
+        available.intersection_update(item["profiles"])
+    profiles = [p for p in catalog["profiles"] if p["id"] in available]
+    if args.json:
+        print(json.dumps({"profiles": profiles, "unknown": unknown, "requested": selected,
+                          "supported": bool(profiles)}, indent=2))
+    else:
+        for item in selected:
+            print(f"{item['id']} [{item['status']}, {item['context']}]  {item['contract']}")
+        for name in unknown:
+            print(f"{name} [unknown]  See 'scripts/usb-driver list' for supported names.")
+        if not profiles:
+            print("No single USB profile covers these requirements. Request a framework extension.")
+        for profile in profiles:
+            print(f"{profile['id']}  {profile['description']}\n  {profile['obligation']}")
+    return 0 if profiles else 1
+
+
+def list_catalog(catalog, args):
+    if args.symbol:
+        features = [f for f in catalog["capabilities"] if args.symbol in f["symbols"]]
+        if not features:
+            print(f"{args.symbol} has no capability mapping. Kernel declarations alone are insufficient.",
+                  file=sys.stderr)
+            return 1
+        if args.json:
+            print(json.dumps(features, indent=2))
+            return 0
+    elif args.json:
+        print(json.dumps(catalog, indent=2))
+        return 0
+    else:
+        features = catalog["capabilities"]
+        for profile in catalog["profiles"]:
+            print(f"{profile['id']}  {profile['description']}")
+        print()
+    for f in features:
+        scope = ", ".join(f["profiles"]) or "no generator"
+        print(f"{f['id']} [{f['status']}, {scope}]  {f['contract']}")
+    return 0
+
+
+def compile_package(source, stage, render, expected_hash=None):
+    names = ["UsbDevice"] + (["UsbDriver"] if render else [])
+    # Hash and elaborate the same snapshot, independent of in-place edits or
+    # previously compiled modules. Check a supplied device pin before Lean runs.
+    inputs = {}
+    for name in names:
+        filename = f"{name}.lean"
+        data = (source / filename).read_bytes()
+        inputs[filename] = hashlib.sha256(data).hexdigest()
+        if name == "UsbDevice" and expected_hash is not None and inputs[filename] != expected_hash:
+            raise ValueError("UsbDevice.lean differs from the supplied device SHA-256")
+        (stage / filename).write_bytes(data)
+    lake = os.environ.get("LAKE", "lake")
+    if not shutil.which(lake):
+        raise ValueError(f"Lake executable {lake!r} not found. Install the version in lean-toolchain "
+                         "and add its bin directory to PATH or set LAKE to the executable.")
+    targets = ["Driver.Agent.Usb.Audit"] + (["Driver.Linux.Usb.Generate"] if render else [])
+    subprocess.run([lake, "build", *targets], cwd=ROOT, check=True, stdout=sys.stderr)
+    lean, path = subprocess.check_output([lake, "env", "printenv", "LEAN", "LEAN_PATH"],
+                                         text=True, cwd=ROOT).splitlines()
+    env = dict(os.environ, LEAN_PATH=str(stage) + os.pathsep + path)
+    for name in names:
+        subprocess.run([lean, "-DwarningAsError=true", f"--root={stage}",
+                        "-o", stage / f"{name}.olean", stage / f"{name}.lean"],
+                       env=env, cwd=ROOT, check=True, stdout=sys.stderr)
+    script = "Render.lean" if render else "Inspect.lean"
+    subprocess.run([lean, "-DwarningAsError=true", "--run", ROOT / "scripts/usb" / script, stage],
+                   env=env, cwd=ROOT, check=True, stdout=sys.stderr)
+    catalog = json.loads((stage / "catalog.json").read_text())
+    name = (stage / "name").read_text()
+    identifier = (stage / "profile").read_text()
+    if not re.fullmatch("[a-z][a-z0-9_-]{0,47}", name):
+        raise ValueError("Invalid driver name")
+    profile = next(p for p in catalog["profiles"] if p["id"] == identifier)
+    manifest = {"schema": catalog["schema"], "name": name, "linux": catalog["linux"],
+                "lean": catalog["lean"], "profile": profile, "tcb": catalog["tcb"],
+                "source_sha256": inputs}
+    return manifest, catalog
+
+
+def show_brief(catalog, manifest, task, command, inputs, as_json):
+    """The model and implementation briefs share the same checked API."""
+    profile = manifest["profile"]
+    capabilities = [c for c in catalog["capabilities"] if profile["id"] in c["profiles"]]
+    task += (" Use idx for Fin n, byte for UInt8 and word for UInt16. For numeric subtype fields "
+             "such as skip, use ⟨value, by decide⟩. "
+             "Do not use sorry, native_decide, extra axioms, C glue or emitter internals. "
+             "If an operation is missing, report the gap and the required trace.")
+    lookup = f"python3 scripts/usb-inventory.py query --profile {profile['id']}"
+    guide = (CATALOG.parent / profile["guide"]).read_text(encoding="utf-8")
+    reference = catalog["authoring"][profile["id"]]["lean_api"]
+    if as_json:
+        print(json.dumps({**manifest, **inputs, "task": task, "command": command, "linux_lookup": lookup,
+                          "capabilities": capabilities, "guide": guide, "lean_api": reference},
+                         ensure_ascii=False, indent=2))
+        return 0
+    name = manifest.get("name", profile["id"])
+    print(f"# {name} on Linux {manifest['linux']} and Lean {manifest['lean']}\n")
+    print(task, "\n")
+    print(f"Check the result with `{command}` using the actual package directory.\n")
+    print(f"Optional offline Linux contracts for this profile are available via `{lookup}`. "
+          "Append `--list` for an index or a symbol for its details.\n")
+    if "model_source" in inputs:
+        heading, model = "Device model", inputs["model_source"]
+    else:
+        heading, model = f"Example model from {inputs['example_path']}", inputs["example_model"]
+    print(f"## {heading}\n\n```lean\n{model.rstrip()}\n```\n")
+    print(f"## {profile['id']}\n\n{profile['obligation']}\n")
+    print("Required kernel options include " + ", ".join(f"`{opt}`" for opt in profile["config"]) + ".\n")
+    for item in capabilities:
+        print(f"- **{item['id']}** ({item['status']}, {item['context']})  {item['contract']}")
+    print("\n## Checked theorems\n")
+    for theorem in profile["theorems"]:
+        print(f"- `{theorem}`")
+    print("\n## Trust and execution assumptions\n")
+    for assumption in profile["assumptions"] + manifest["tcb"]:
+        print(f"- {assumption}")
+    print("\n## Lean signatures\n\n```lean")
+    for entry in reference:
+        print(f"{entry['name']} : {entry['type']}")
+    print("```\n")
+    print(guide)
+    return 0
+
+
+def describe(catalog, args):
+    profile = next((p for p in catalog["profiles"] if p["id"] == args.profile), None)
+    if profile is None:
+        raise ValueError(f"Unknown USB profile {args.profile!r}. See scripts/usb-driver list")
+    example = catalog["authoring"][profile["id"]]["example"]
+    inputs = {"example_path": example, "example_model": (ROOT / example).read_text(encoding="utf-8")}
+    manifest = {key: catalog[key] for key in ("schema", "linux", "lean", "tcb")}
+    task = ("Translate the supplied device protocol into UsbDevice.lean. Import Driver.Agent.Usb and "
+            "define a public top-level def usbDevice : DeviceSpec. Specify expected behavior independently "
+            "of the implementation. Use the example only for syntax. Do not infer missing protocol fields "
+            "from the example. Collect the required identity, transport, successful trace, failure behavior "
+            "and intended Linux interface before choosing values. Use a unique driver name starting with "
+            "a lowercase ASCII letter, with up to 48 lowercase letters, digits, hyphens or underscores. "
+            "Review this model against the device specification before handing it to the driver author.")
+    return show_brief(catalog, dict(manifest, profile=profile), task,
+                      "scripts/usb-driver context PACKAGE_DIRECTORY --json", inputs, args.json)
+
+
+def context(args):
+    with tempfile.TemporaryDirectory(prefix="lean-usb-context-") as tmp:
+        stage = Path(tmp)
+        manifest, catalog = compile_package(args.directory.resolve(), stage, False)
+        digest = manifest["source_sha256"]["UsbDevice.lean"]
+        task = ("Implement only UsbDriver.lean next to the given UsbDevice.lean. Keep that model "
+                "unchanged. Import UsbDevice, open Driver Driver.Usb, and define a public top-level "
+                "def usbDriver : VerifiedDriver usbDevice with the required evidence.")
+        command = f"scripts/usb-driver build PACKAGE_DIRECTORY --device-sha256 {digest}"
+        inputs = {"model_source": (stage / "UsbDevice.lean").read_bytes().decode("utf-8")}
+        return show_brief(catalog, manifest, task, command, inputs, args.json)
+
+
+def build(args):
+    with tempfile.TemporaryDirectory(prefix="lean-usb-") as tmp:
+        stage = Path(tmp)
+        manifest, _ = compile_package(args.directory.resolve(), stage, True, args.device_sha256)
+        name = manifest["name"]
+        identifier = manifest["profile"]["id"]
+        result = (stage / "driver.c").read_bytes()
+        out = args.out if args.out else ROOT / "build/usb" / name
+        out.mkdir(parents=True, exist_ok=True)
+        manifest["c_sha256"] = hashlib.sha256(result).hexdigest()
+        kbuild = f"obj-m += {name}.o\n"
+        if identifier == "pci-ohci":
+            kbuild += "ccflags-y += -I$(srctree)/drivers/usb/host\n"
+        # Only publish after both modules and the generator root passed the audit.
+        files = {f"{name}.c": result, "Kbuild": kbuild.encode(),
+                 "manifest.json": (json.dumps(manifest, indent=2) + "\n").encode()}
+        for filename, content in files.items():
+            with tempfile.NamedTemporaryFile(dir=out, delete=False) as output:
+                output.write(content)
+            Path(output.name).chmod(0o644)
+            os.replace(output.name, out / filename)
+        print(f"Checked {name} ({identifier}) and wrote {out / (name + '.c')}, Kbuild and manifest.json")
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="action", required=True)
+    listing = commands.add_parser("list", help="list capabilities or look up a kernel reference")
+    listing.add_argument("--symbol", help="exact symbol or owner.slot, for example usb_driver.probe")
+    planning = commands.add_parser("plan", help="find profiles supporting all requested capabilities")
+    planning.add_argument("requirements", nargs="+", help="capability IDs from list")
+    spec = commands.add_parser("describe", help="get the offline guide and Lean API for a device model")
+    spec.add_argument("profile", help="profile ID returned by plan")
+    handoff = commands.add_parser("context", help="audit UsbDevice.lean and prepare a driver-author brief")
+    handoff.add_argument("directory", type=Path, help="directory containing UsbDevice.lean")
+    for cmd in (listing, planning, spec, handoff):
+        cmd.add_argument("--json", action="store_true")
+    builder = commands.add_parser("build", help="check a device package, audit its proofs and generate C")
+    builder.add_argument("directory", type=Path, help="directory with UsbDevice.lean and UsbDriver.lean")
+    builder.add_argument("--device-sha256", help="require this exact UsbDevice.lean content")
+    builder.add_argument("--out", type=Path, help="output directory, default build/usb/<driver name>")
+    args = parser.parse_args()
+    try:
+        if args.action == "build":
+            return build(args)
+        if args.action == "context":
+            return context(args)
+        catalog = json.loads(CATALOG.read_text())
+        return {"plan": plan, "list": list_catalog, "describe": describe}[args.action](catalog, args)
+    except subprocess.CalledProcessError as exc:
+        return exc.returncode or 1
+    except (ValueError, OSError) as exc:
+        print(f"usb-driver: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

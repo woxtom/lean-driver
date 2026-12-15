@@ -49,6 +49,9 @@ inductive CStmt where
   | skip
   | seq (first next : CStmt)
   | set (slot : Nat) (value : CExpr)
+  | dmaPublish (value : CExpr)
+  | dmaComplete
+  | dmaConsume (slot : Nat)
   | readl (slot : Nat) (offset : CExpr)
   | writel (offset value : CExpr)
   | ite (condition : CExpr) (yes no : CStmt)
@@ -77,6 +80,9 @@ def cRun (dev : MmioDevice State) : CStmt → KernelState State → Locals → O
   | .set slot value, s, vs => do
     let v ← cEval vs value
     some (finish s (store vs slot v) .next [])
+  | .dmaPublish value, s, vs => (cEval vs value).map (publish s vs)
+  | .dmaComplete, s, vs => some (retire s vs)
+  | .dmaConsume slot, s, vs => some (consume s vs slot)
   | .readl slot offset, s, vs => do
     let ofs ← cEval vs offset
     let (v, current) ← readl dev s ofs
@@ -139,6 +145,7 @@ def cProbe (sub : PlatformDriver) (env : ProbeEnv) :
     | .error code => .error code (detached s.hardware) s.resources
 
 def cRemove (s : KernelState State) : Option (KernelState State × List ManagedResource) :=
+  if s.dma.owner = .device then none else
   match registered s with
   | none => none
   | some _ => some (detached s.hardware, s.resources)

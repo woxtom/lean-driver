@@ -57,6 +57,7 @@ theorem detachedCannotDispatch (dev : MmioDevice State) (hw : State) (index : Na
     (args : List Nat) : dispatch dev index args (detached hw) = none := rfl
 
 def mmioBound : Stmt → Nat
+  | .dmaPublish _ | .dmaConsume _ => 2
   | .load _ _ | .store _ _ => 1
   | .seq a b => mmioBound a + mmioBound b
   | .ite _ a b => max (mmioBound a) (mmioBound b)
@@ -64,6 +65,7 @@ def mmioBound : Stmt → Nat
   | _ => 0
 
 def accessEvent : Event → Prop
+  | .dmaWrite _ | .dmaRead _ | .dmaWmb | .dmaRmb => True
   | .readl _ | .writel _ _ => True
   | _ => False
 
@@ -122,6 +124,10 @@ theorem repeatInvariant (budget actions : Nat)
 theorem statementInvariants (dev : MmioDevice State) (code : Stmt) :
     ∀ s vs, BodyInvariant s (mmioBound code) (run dev code s vs) := by
   induction code with
+  | dmaPublish | dmaComplete | dmaConsume =>
+    intro s vs
+    cases h : s.dma.owner <;>
+      simp [run, mmioBound, publish, retire, consume, h, dmaBusy, BodyInvariant, finish, accessEvent]
   | skip | assign | ret | fail =>
     intro s vs
     simp [run, mmioBound, BodyInvariant, finish]

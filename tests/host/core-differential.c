@@ -9,7 +9,7 @@ typedef uint32_t u32;
 typedef uint64_t u64;
 typedef int64_t s64;
 
-enum event_kind { TAKE, DROP, READ, WRITE };
+enum event_kind { TAKE, DROP, READ, WRITE, DMA_WRITE, DMA_READ, DMA_WMB, DMA_RMB };
 struct event {
 	enum event_kind kind;
 	u32 address;
@@ -19,12 +19,15 @@ struct event {
 struct lean_device {
 	uint8_t *base;
 	bool lock;
+	enum { SLOT_CPU, SLOT_DEVICE, SLOT_DONE } owner;
+	u32 *word;
 };
 
 #define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
 
 static uint8_t registers[4096];
-static struct lean_device device = { .base = registers };
+static u32 coherent;
+static struct lean_device device = { .base = registers, .word = &coherent };
 static struct event actual[128];
 static size_t event_count;
 static const u32 *input;
@@ -44,6 +47,18 @@ static void record(enum event_kind kind, u32 offset, u32 value)
 	require(event_count < ARRAY_SIZE(actual), "too many events");
 	actual[event_count++] = (struct event){ kind, offset, value };
 }
+
+static u32 dma_event(enum event_kind kind, u32 value)
+{
+	require(device.lock, "DMA outside the lock");
+	record(kind, 0, value);
+	return value;
+}
+
+#define WRITE_ONCE(word, value) ((word) = dma_event(DMA_WRITE, value))
+#define READ_ONCE(word) dma_event(DMA_READ, word)
+#define dma_wmb() dma_event(DMA_WMB, 0)
+#define dma_rmb() dma_event(DMA_RMB, 0)
 
 static void take(bool *lock)
 {

@@ -1,0 +1,2223 @@
+{
+  "schema_version": 1,
+  "linux_version": "7.1.8",
+  "groups": [
+    {
+      "id": "classes-uac1-ac-header",
+      "names": [
+        "DECLARE_UAC_AC_HEADER_DESCRIPTOR",
+        "UAC_DT_AC_HEADER_SIZE"
+      ],
+      "role": "Declare a packed UAC1 AudioControl header with n interface numbers or calculate its wire size.",
+      "context": "Use a compile-time interface count for the declaration. Fill descriptor fields and little-endian lengths explicitly.",
+      "lifetime": "The declaration defines a type. The caller provides and owns each descriptor instance.",
+      "returns": "DECLARE_UAC_AC_HEADER_DESCRIPTOR emits a struct declaration. UAC_DT_AC_HEADER_SIZE evaluates to 8 + n bytes."
+    },
+    {
+      "id": "classes-uac-feature-unit-layouts",
+      "names": [
+        "DECLARE_UAC_FEATURE_UNIT_DESCRIPTOR",
+        "UAC_DT_FEATURE_UNIT_SIZE",
+        "DECLARE_UAC2_FEATURE_UNIT_DESCRIPTOR",
+        "UAC2_DT_FEATURE_UNIT_SIZE",
+        "DECLARE_UAC3_FEATURE_UNIT_DESCRIPTOR",
+        "UAC3_DT_FEATURE_UNIT_SIZE"
+      ],
+      "role": "Declare packed audio Feature Unit descriptors with a master control and one control entry per channel, or calculate their wire sizes.",
+      "context": "Use a compile-time channel count for the declarations. UAC1 uses two-byte controls with bControlSize set by the caller. UAC2 and UAC3 use four-byte controls.",
+      "lifetime": "The declarations define types. The caller allocates and initializes instances, including the one-byte string index in UAC1 and UAC2 or the two-byte descriptor string ID in UAC3.",
+      "returns": "The DECLARE macros emit struct declarations. The three size macros evaluate to 7 + 2 * (ch + 1), 6 + 4 * (ch + 1), and 7 + 4 * (ch + 1) bytes for UAC1, UAC2, and UAC3 respectively."
+    },
+    {
+      "id": "classes-uac3-power-domain-layout",
+      "names": [
+        "DECLARE_UAC3_POWER_DOMAIN_DESCRIPTOR"
+      ],
+      "role": "Declare the packed UAC3 Power Domain descriptor with n entity IDs and a trailing two-byte descriptor string ID.",
+      "context": "Use a compile-time entity count and initialize the little-endian recovery times and string ID in the generated type.",
+      "lifetime": "The declaration defines a type. Descriptor storage belongs to the caller.",
+      "returns": "Emits a struct declaration."
+    },
+    {
+      "id": "classes-uac1-type-i-discrete-rates",
+      "names": [
+        "DECLARE_UAC_FORMAT_TYPE_I_DISCRETE_DESC",
+        "UAC_FORMAT_TYPE_I_DISCRETE_DESC_SIZE"
+      ],
+      "role": "Declare a packed UAC1 Type I format descriptor with n discrete three-byte sampling frequencies or calculate its wire size.",
+      "context": "Use a compile-time frequency count for the declaration and encode each frequency in its three wire bytes.",
+      "lifetime": "The declaration defines a type. Descriptor storage belongs to the caller.",
+      "returns": "The DECLARE macro emits a struct declaration. The SIZE macro evaluates to 8 + 3 * n bytes."
+    },
+    {
+      "id": "classes-midi-out-jack-layout",
+      "names": [
+        "DECLARE_USB_MIDI_OUT_JACK_DESCRIPTOR",
+        "USB_DT_MIDI_OUT_SIZE"
+      ],
+      "role": "Declare a packed MIDI 1.0 output jack descriptor with p source pins and a trailing string index, or calculate its wire size.",
+      "context": "Use a compile-time pin count for the declaration. Each pin specifies the source entity and pin number.",
+      "lifetime": "The declaration defines a type. Descriptor storage belongs to the caller.",
+      "returns": "The DECLARE macro emits a struct declaration. USB_DT_MIDI_OUT_SIZE evaluates to 7 + 2 * p bytes."
+    },
+    {
+      "id": "classes-midi-endpoint-layouts",
+      "names": [
+        "DECLARE_USB_MS_ENDPOINT_DESCRIPTOR",
+        "USB_DT_MS_ENDPOINT_SIZE",
+        "DECLARE_USB_MS20_ENDPOINT_DESCRIPTOR",
+        "USB_DT_MS20_ENDPOINT_SIZE"
+      ],
+      "role": "Declare packed class-specific MIDI endpoint descriptors or calculate their wire sizes. MIDI 1.0 lists embedded jack IDs and MIDI 2.0 lists Group Terminal Block IDs.",
+      "context": "Use a compile-time association count for either declaration. Initialize the class-specific subtype and ID list for the corresponding version.",
+      "lifetime": "The declarations define types. Descriptor storage belongs to the caller.",
+      "returns": "Both DECLARE macros emit struct declarations. Both SIZE macros evaluate to 4 + n bytes."
+    },
+    {
+      "id": "classes-uac1-control-bit",
+      "names": [
+        "UAC_CONTROL_BIT"
+      ],
+      "role": "Convert a one-based UAC1 selector to the corresponding single control bit.",
+      "context": "Use a valid positive selector whose bit is representable by the int literal being shifted.",
+      "lifetime": "Evaluation has no storage or ownership effect.",
+      "returns": "Yields 1 shifted left by the selector minus one."
+    },
+    {
+      "id": "classes-uac2-uac3-control-permissions",
+      "names": [
+        "uac_v2v3_control_is_readable",
+        "uac_v2v3_control_is_writeable"
+      ],
+      "role": "Test the read or write bit in a UAC2 or UAC3 two-bit control permission field.",
+      "context": "Pass a host-order u32 bitmap and a one-based selector within its 16 control positions. Validate the reserved binary 10 encoding separately if needed.",
+      "lifetime": "The functions inspect scalar values and keep no state.",
+      "returns": "The readable function tests the low bit of the pair. The writeable function tests the high bit, including when the reserved encoding is supplied."
+    },
+    {
+      "id": "classes-uac-unit-channel-fields",
+      "names": [
+        "uac_mixer_unit_bNrChannels",
+        "uac_mixer_unit_wChannelConfig",
+        "uac_mixer_unit_iChannelNames",
+        "uac_processing_unit_bNrChannels",
+        "uac_processing_unit_wChannelConfig",
+        "uac_processing_unit_iChannelNames"
+      ],
+      "role": "Read UAC1 or UAC2 channel count, channel bitmap, and channel-name index after a unit descriptor's variable source ID list.",
+      "context": "Check the descriptor length, source pin count and layout before calling. Select the UAC1 or UAC2 protocol for the bitmap and index accessors.",
+      "lifetime": "The descriptor remains caller-owned and is only read during the call.",
+      "returns": "The bNrChannels helpers return the first byte after the source IDs. The wChannelConfig helpers assemble a 16-bit UAC1 or 32-bit UAC2 bitmap in host order. The iChannelNames helpers return the byte following that bitmap."
+    },
+    {
+      "id": "classes-uac-unit-controls",
+      "names": [
+        "uac_mixer_unit_bmControls",
+        "uac_processing_unit_bmControls",
+        "uac_processing_unit_specific"
+      ],
+      "role": "Find Audio Class control data after variable-length source IDs and locate the processing unit's type-specific data.",
+      "context": "Validate the length and use a supported protocol. The specific-data helper also requires valid control and optional string-index fields for that protocol.",
+      "lifetime": "A returned pointer borrows the original descriptor storage.",
+      "returns": "The mixer and processing bmControls helpers return the protocol-specific control pointer or NULL for an unknown protocol. uac_processing_unit_specific advances beyond the controls and skips a string-index byte for UAC1 or UAC2."
+    },
+    {
+      "id": "classes-uac-unit-control-width",
+      "names": [
+        "uac_processing_unit_bControlSize",
+        "uac_extension_unit_bControlSize"
+      ],
+      "role": "Obtain control-field width for UAC Processing or Extension Units.",
+      "context": "Validate UAC1 descriptor bounds before calling, as the helper indexes past its source IDs.",
+      "lifetime": "Storage remains caller-owned and is only read during the call.",
+      "returns": "Both read bControlSize in UAC1 and return 4 in UAC3. In UAC2 the processing helper returns 2 and the extension helper returns 1. Both default to 1 for an unknown protocol."
+    },
+    {
+      "id": "classes-uac-unit-trailing-index",
+      "names": [
+        "uac_mixer_unit_iMixer",
+        "uac_selector_unit_iSelector",
+        "uac_feature_unit_iFeature"
+      ],
+      "role": "Read the one-byte string index at the end of a descriptor layout that uses that field.",
+      "context": "Verify the full descriptor range and the applicable protocol layout. Each helper indexes its raw bytes by bLength minus one.",
+      "lifetime": "The caller keeps ownership of the descriptor.",
+      "returns": "Returns the final byte as the string index."
+    },
+    {
+      "id": "classes-uac-processing-extension-index",
+      "names": [
+        "uac_processing_unit_iProcessing",
+        "uac_extension_unit_iExtension"
+      ],
+      "role": "Read the Processing or Extension Unit string index just after its controls.",
+      "context": "Pass a known protocol and a validated descriptor. These helpers dereference the control-field calculation for their non-UAC3 paths.",
+      "lifetime": "The caller keeps ownership of the descriptor.",
+      "returns": "For UAC1 and UAC2 each helper returns the byte following its own unit's control width. Both return zero for UAC3, where that byte index is absent."
+    },
+    {
+      "id": "classes-uac3-mixer-cluster",
+      "names": [
+        "uac3_mixer_unit_wClusterDescrID"
+      ],
+      "role": "Decode the UAC3 Mixer Unit cluster descriptor ID following the variable source ID list.",
+      "context": "Validate bNrInPins and ensure the two ID bytes are inside the descriptor.",
+      "lifetime": "The caller keeps ownership of the descriptor.",
+      "returns": "Returns the little-endian two-byte ID in host order."
+    },
+    {
+      "id": "classes-comedi-usb-objects",
+      "names": [
+        "comedi_to_usb_interface",
+        "comedi_to_usb_dev"
+      ],
+      "role": "Recover a USB-backed Comedi device's hardware interface or its parent USB device.",
+      "context": "Use these helpers with a Comedi device whose populated hw_dev is embedded in a usb_interface.",
+      "lifetime": "The interface and device pointers are borrowed without a new reference.",
+      "returns": "Returns the requested USB object or NULL if hw_dev is absent."
+    },
+    {
+      "id": "classes-comedi-usb-binding",
+      "names": [
+        "comedi_usb_auto_config",
+        "comedi_usb_auto_unconfig"
+      ],
+      "role": "Create or remove the Comedi binding for a particular USB interface.",
+      "context": "Call auto_config from USB probe with a registered Comedi driver and the context to pass to its auto_attach. Call auto_unconfig from USB disconnect. The core can ignore a device already unconfigured through COMEDI_DEVCONFIG.",
+      "lifetime": "Comedi uses the USB interface device as the binding key. Unconfiguration invokes the Comedi detach path when a binding exists.",
+      "returns": "auto_config returns zero on success or propagates a negative Comedi error. auto_unconfig returns no value."
+    },
+    {
+      "id": "classes-comedi-usb-module",
+      "names": [
+        "comedi_usb_driver_register",
+        "comedi_usb_driver_unregister",
+        "module_comedi_usb_driver"
+      ],
+      "role": "Register and unregister the paired Comedi driver and USB driver.",
+      "context": "Use module_comedi_usb_driver once per module when standard init and exit are sufficient. It expands to module callbacks invoking the two helpers.",
+      "lifetime": "Keep both driver objects alive until unregistration. Registration adds Comedi first and removes it if USB registration fails. Unregistration removes USB first.",
+      "returns": "The register helper returns zero or the registration error. The unregister helper returns no value. The macro emits module entry and exit code."
+    },
+    {
+      "id": "classes-ezusb-fx1-reset",
+      "names": [
+        "ezusb_fx1_set_reset"
+      ],
+      "role": "Write the EZ-USB FX1 CPUCS register to hold or release its 8051 reset.",
+      "context": "Pass a live device in sleepable context. Pass 1 to hold reset and 0 to release it.",
+      "lifetime": "The function borrows the device through the synchronous control transfer.",
+      "returns": "Returns zero if the write completes or a negative USB transfer error."
+    },
+    {
+      "id": "classes-ezusb-fx1-firmware",
+      "names": [
+        "ezusb_fx1_ihex_firmware_download"
+      ],
+      "role": "Load named binary Intel HEX firmware into FX1 external RAM while the CPU is running, then internal RAM while it is held in reset.",
+      "context": "Use a live device in sleepable context. A partial failure can leave memory partially written and the CPU held in reset.",
+      "lifetime": "The function releases the firmware object before it returns and releases CPU reset on the successful final step.",
+      "returns": "Returns zero on success, -ENOENT for firmware request failure, or a negative control transfer error."
+    },
+    {
+      "id": "classes-ezusb-fx2-disabled",
+      "names": [
+        "ezusb_fx2_set_reset",
+        "ezusb_fx2_ihex_firmware_download"
+      ],
+      "role": "The source contains FX2 variants of the CPU reset and Intel HEX download helpers inside a disabled preprocessor block.",
+      "context": "The #if 0 in Linux 7.1.8 keeps both definitions and export declarations out of every build.",
+      "lifetime": "Neither symbol provides callable behavior in this version.",
+      "returns": "There is no runtime return contract in this version."
+    },
+    {
+      "id": "classes-ljca-client-conversion",
+      "names": [
+        "auxiliary_dev_to_ljca_client"
+      ],
+      "role": "Recover the LJCA client embedding an auxiliary device.",
+      "context": "Pass the auxdev member of a live ljca_client.",
+      "lifetime": "The enclosing client is borrowed without reference acquisition.",
+      "returns": "Expands to a pointer to the containing ljca_client."
+    },
+    {
+      "id": "classes-ljca-command",
+      "names": [
+        "ljca_transfer",
+        "ljca_transfer_noack"
+      ],
+      "role": "Send a serialized LJCA bulk command while the interface has a runtime PM reference. ljca_transfer waits for the command acknowledgment and can copy a response.",
+      "context": "Use sleepable context with a live LJCA client. Supply a valid outgoing buffer for a nonzero length.",
+      "lifetime": "Keep the client and buffers alive until return. Response copying finishes under the adapter lock and is capped at ibuf_len.",
+      "returns": "ljca_transfer returns the number of response bytes copied, or zero for an empty or discarded response. ljca_transfer_noack returns zero on success. Errors include -ENODEV when the bridge is already disconnected, -EINVAL for an oversized packet, -EIO for a short write, a USB or PM error, and -ETIMEDOUT for a missing acknowledgment."
+    },
+    {
+      "id": "classes-ljca-event-callback",
+      "names": [
+        "ljca_register_event_cb",
+        "ljca_unregister_event_cb"
+      ],
+      "role": "Install or clear the single unsolicited event callback per LJCA client.",
+      "context": "The callback runs in USB receive completion with interrupts disabled and the per-client spinlock held. It must avoid sleeping and recursive callback registration or removal.",
+      "lifetime": "Keep callback code and context live through unregistration, which takes the same spinlock. Copy any event payload needed after the callback returns.",
+      "returns": "Registration returns zero, -EINVAL for a NULL callback, or -EALREADY if a callback is installed. Unregistration returns no value."
+    },
+    {
+      "id": "classes-usbio-gpio-config-bits",
+      "names": [
+        "USBIO_GPIO_SET_PINCFG",
+        "USBIO_GPIO_SET_PINMOD"
+      ],
+      "role": "Encode GPIO configuration or mode bits for a USBIO bridge command.",
+      "context": "Pass the appropriate USBIO pin configuration or mode value.",
+      "lifetime": "The macros operate on values and keep no state.",
+      "returns": "USBIO_GPIO_SET_PINCFG shifts configuration into bits 3 through 2 and masks other bits. USBIO_GPIO_SET_PINMOD masks the mode to bits 1 through 0."
+    },
+    {
+      "id": "classes-usbio-control",
+      "names": [
+        "usbio_control_msg"
+      ],
+      "role": "Send a USBIO bridge control command with an optional synchronous response.",
+      "context": "Use sleepable context and a live USBIO auxiliary client. This helper acquires the client and bridge control mutexes and a runtime PM reference internally.",
+      "lifetime": "The caller's buffers are copied during the call and remain caller-owned.",
+      "returns": "Returns the response length copied, or zero when no acknowledgment is requested. Errors include -ENODEV, -EMSGSIZE for an oversized payload, -EPROTO for a short output or invalid reply, -EREMOTEIO for the device error flag, -ENOSPC for insufficient input capacity, and underlying USB or PM errors."
+    },
+    {
+      "id": "classes-usbio-bulk",
+      "names": [
+        "usbio_bulk_msg"
+      ],
+      "role": "Exchange USBIO bulk packets. Use last to mark the final outgoing fragment and a nonzero input capacity to request its response. A zero outgoing length waits for a reply directly.",
+      "context": "Use sleepable context inside a successful usbio_acquire to usbio_release interval for this auxiliary device. The helper checks both payload lengths against the bridge transmit capacity minus header size.",
+      "lifetime": "The live bridge and its shared buffers are protected by the acquisition interval. Caller buffers remain owned by the caller and are used during the call.",
+      "returns": "Returns the submitted output length for a write without acknowledgment, or the copied reply length. Errors include -EMSGSIZE, -ETIMEDOUT, -EPIPE for an unsupported command signaled by an error-only header, -EPROTO for malformed replies or short writes, -EREMOTEIO, -ENOSPC, and USB transfer errors."
+    },
+    {
+      "id": "classes-usbio-bulk-acquire",
+      "names": [
+        "usbio_acquire",
+        "usbio_release"
+      ],
+      "role": "Bracket a USBIO bulk transaction with the client mutex, a runtime PM reference, and the bridge bulk mutex.",
+      "context": "Use sleepable context and release in the same task after each successful acquire. Helpers that lock the client mutex internally must be called outside this interval.",
+      "lifetime": "A successful acquire keeps the bridge linked until release, which drops both locks and the PM reference. Failed acquisition releases the client mutex.",
+      "returns": "usbio_acquire returns zero, -ENODEV after disconnect, or the runtime PM error. usbio_release returns no value."
+    },
+    {
+      "id": "classes-usbio-buffer-quirks",
+      "names": [
+        "usbio_get_txrxbuf_len",
+        "usbio_get_quirks"
+      ],
+      "role": "Read the USBIO bridge transmission and receive buffer capacities or its quirk flags.",
+      "context": "Both helpers take the client mutex. Call from sleepable context outside an active usbio_acquire interval.",
+      "lifetime": "The helpers copy scalar values and retain no caller storage.",
+      "returns": "usbio_get_txrxbuf_len fills both output variables and returns no value. It leaves both outputs untouched after disconnect. usbio_get_quirks returns the flags or zero after disconnect."
+    },
+    {
+      "id": "classes-usbio-acpi-bind",
+      "names": [
+        "usbio_acpi_bind"
+      ],
+      "role": "Assign a USBIO auxiliary device an ACPI companion from the parent companion's children.",
+      "context": "Call during client setup with an ACPI ID table. The walk accepts a matching hardware ID whose parsed numeric UID matches the auxiliary ID, or a matching ID without a UID.",
+      "lifetime": "The device records the ACPI companion. The hardware ID table is used only during the walk.",
+      "returns": "Returns no value and leaves the companion unchanged when the parent companion or a matching child is absent."
+    },
+    {
+      "id": "classes-soc-usb-port-allocation",
+      "names": [
+        "snd_soc_usb_allocate_port",
+        "snd_soc_usb_free_port"
+      ],
+      "role": "Allocate an ASoC USB offload port associated with a backend component and private data, or unlink and free it.",
+      "context": "Use sleepable context. With CONFIG_SND_SOC_USB disabled, allocate returns ERR_PTR(-ENOMEM) and free is a no-op.",
+      "lifetime": "The allocation belongs to the backend. Keep the component and private data alive while published, then release the port with snd_soc_usb_free_port.",
+      "returns": "Allocation returns the port or ERR_PTR(-ENOMEM). Free returns no value."
+    },
+    {
+      "id": "classes-soc-usb-port-list",
+      "names": [
+        "snd_soc_usb_add_port",
+        "snd_soc_usb_remove_port"
+      ],
+      "role": "Publish an ASoC USB offload port and replay known USB devices, or unpublish the port from backend lookup.",
+      "context": "Use sleepable context. Add takes the list mutex, then asks the USB audio core to rediscover devices after dropping it. Both helpers become no-ops with CONFIG_SND_SOC_USB disabled.",
+      "lifetime": "Add publishes an existing port once per registration. Remove unlinks it if present and leaves freeing to its owner.",
+      "returns": "Both return no value."
+    },
+    {
+      "id": "classes-soc-usb-connection-events",
+      "names": [
+        "snd_soc_usb_connect",
+        "snd_soc_usb_disconnect"
+      ],
+      "role": "Notify the ASoC USB backend of USB audio attachment or removal.",
+      "context": "Use sleepable context. Backend lookup uses the usb-soc-be phandle or device node, and the connection callback runs under the ASoC USB context mutex.",
+      "lifetime": "The helpers pass the caller's device metadata to the callback and retain no reference to it themselves.",
+      "returns": "With CONFIG_SND_SOC_USB enabled, both return -ENODEV for a NULL USB device and zero otherwise, including absent backend or callback. The disabled stubs return -ENODEV for connect and -EINVAL for disconnect."
+    },
+    {
+      "id": "classes-soc-usb-private-data",
+      "names": [
+        "snd_soc_usb_find_priv_data"
+      ],
+      "role": "Look up the private data of the ASoC USB backend associated with a device.",
+      "context": "Use sleepable context and a live device with an appropriate node or usb-soc-be phandle.",
+      "lifetime": "The result is borrowed. Serialize use against backend removal and private data destruction.",
+      "returns": "Returns the backend's priv_data or NULL for absent context or disabled CONFIG_SND_SOC_USB."
+    },
+    {
+      "id": "classes-soc-usb-offload-route",
+      "names": [
+        "snd_soc_usb_update_offload_route"
+      ],
+      "role": "Ask the selected ASoC USB backend for the active route for the given USB card, PCM device and direction.",
+      "context": "Use sleepable context and a live device. The callback runs under the ASoC USB context mutex and receives a caller-provided output array for selected card and PCM indexes.",
+      "lifetime": "The output array remains caller-owned and is passed through during the call.",
+      "returns": "Returns the callback result, or -ENODEV if the backend or its callback is missing or CONFIG_SND_SOC_USB is disabled."
+    },
+    {
+      "id": "classes-soc-usb-supported-format",
+      "names": [
+        "snd_soc_usb_find_supported_format"
+      ],
+      "role": "Check whether any stream on a USB audio card supports the requested hardware parameters in the given direction.",
+      "context": "Use sleepable context with a valid USB audio slot index and playback or capture direction. The underlying lookup holds the USB audio registration mutex.",
+      "lifetime": "The hardware parameters are used during the call and the wrapper returns no stream reference.",
+      "returns": "Returns zero when a stream matches, -EOPNOTSUPP when none matches, or -EINVAL from the disabled CONFIG_SND_SOC_USB stub."
+    },
+    {
+      "id": "classes-soc-usb-offload-jack",
+      "names": [
+        "snd_soc_usb_setup_offload_jack"
+      ],
+      "role": "Create an ALSA USB Offload Jack and pass it to the backend component.",
+      "context": "Call in sleepable context with an initialized ASoC card, component and jack storage.",
+      "lifetime": "Keep the jack storage valid while the card and backend use it. A failure attaching the component jack can follow successful card jack creation.",
+      "returns": "Returns zero on success or the first creation or component error. The disabled CONFIG_SND_SOC_USB stub returns zero without creating a jack."
+    },
+    {
+      "id": "classes-qcom-usb-offload-jack",
+      "names": [
+        "qcom_snd_usb_offload_jack_setup",
+        "qcom_snd_usb_offload_jack_remove"
+      ],
+      "role": "Attach or clear the USB offload jack on a Qualcomm USB_RX runtime's first codec DAI, tracking successful state in jack_setup.",
+      "context": "Use sleepable context with valid first CPU and codec DAIs. Serialize access to the shared jack_setup flag.",
+      "lifetime": "Keep the supplied jack valid while the codec component uses it. Remove clears the component association for a previously set jack.",
+      "returns": "Both return zero on success, -EINVAL for a CPU DAI other than USB_RX, or the lower-level jack error. The CONFIG_SND_SOC_QCOM_OFFLOAD_UTILS disabled stubs both return -ENODEV."
+    },
+    {
+      "id": "classes-alsa-usb-platform-callbacks",
+      "names": [
+        "snd_usb_register_platform_ops",
+        "snd_usb_unregister_platform_ops",
+        "snd_usb_rediscover_devices"
+      ],
+      "role": "Install or clear the single USB audio platform callback table, or replay connect notifications for present USB audio cards.",
+      "context": "Use sleepable context. The registration mutex serializes access and rediscovery invokes connect callbacks while holding it.",
+      "lifetime": "Keep the callback table and implementation valid while registered. Rediscovery passes existing card pointers without transferring ownership.",
+      "returns": "Registration returns zero or -EEXIST for an occupied slot. Unregister returns zero. Rediscovery returns no value and skips replay when the table or connect callback is absent."
+    },
+    {
+      "id": "classes-alsa-usb-card-substream",
+      "names": [
+        "snd_usb_find_suppported_substream"
+      ],
+      "role": "Find the first stream on the specified USB audio card whose substream supports the given PCM parameters and direction.",
+      "context": "Use sleepable context and valid card and direction indexes. The lookup indexes both arrays directly and holds the registration mutex during the search.",
+      "lifetime": "The result is borrowed and the registration mutex is released before return. The caller needs an independent lifetime guarantee to dereference it.",
+      "returns": "Returns the matching snd_usb_stream or NULL if the card is absent, disabled or has no match."
+    },
+    {
+      "id": "classes-alsa-usb-shutdown-guard",
+      "names": [
+        "snd_usb_lock_shutdown",
+        "snd_usb_unlock_shutdown"
+      ],
+      "role": "Keep USB audio disconnect waiting while performing a USB audio operation and hold the card runtime-active during that interval.",
+      "context": "Use sleepable context with a live USB audio card.",
+      "lifetime": "A successful lock adds a usage count and runtime-PM activity hold. Pair it with one unlock, which allows autosuspend and wakes any shutdown waiter when the usage count reaches zero. Failure undoes the usage count.",
+      "returns": "Lock returns zero, -EIO when already shutting down, or an autoresume error. Unlock returns no value."
+    },
+    {
+      "id": "classes-alsa-usb-runtime-pm",
+      "names": [
+        "snd_usb_autoresume",
+        "snd_usb_autosuspend"
+      ],
+      "role": "Manage the runtime-PM activity count across the interfaces of a USB audio card.",
+      "context": "Use sleepable context. A transition from zero to one activity holder resumes all card interfaces. The final autosuspend drops their interface references.",
+      "lifetime": "Pair each successful autoresume with autosuspend. Resume rolls back acquired interface references on failure. Autosuspend exits early after shutdown begins.",
+      "returns": "Autoresume returns zero, -EIO for shutdown, or the interface PM error. Autosuspend returns no value."
+    },
+    {
+      "id": "classes-alsa-usb-descriptor-search",
+      "names": [
+        "snd_usb_find_csint_desc"
+      ],
+      "role": "Iterate class-specific interface descriptors in a byte buffer to find the first matching subtype after a supplied position.",
+      "context": "Pass the available buffer length and NULL for the first search, then pass the previous match as after to continue. Searching stops on certain invalid descriptor lengths.",
+      "lifetime": "The result points into the caller's buffer and is valid while that buffer remains present and unchanged.",
+      "returns": "Returns the matching descriptor pointer or NULL when no match is found."
+    },
+    {
+      "id": "classes-alsa-usb-format-match",
+      "names": [
+        "snd_usb_find_format",
+        "snd_usb_find_substream_format"
+      ],
+      "role": "Select a USB audio alternate setting format from a format list or by matching PCM hardware parameters against a substream.",
+      "context": "Provide a stable format list. Both check rates, including discrete rate lists. snd_usb_find_substream_format and strict snd_usb_find_format also require a format and channel match. With a substream, selection avoids asynchronous playback or adaptive capture when another sync type matches. It favors larger packets among otherwise comparable candidates.",
+      "lifetime": "The returned format is borrowed from the supplied list or substream.",
+      "returns": "Returns a matching audioformat pointer or NULL."
+    },
+    {
+      "id": "classes-alsa-usb-hw-params",
+      "names": [
+        "snd_usb_hw_params",
+        "snd_usb_hw_free"
+      ],
+      "role": "Set up the USB data and optional sync endpoints for a PCM substream, or release the substream's configured hardware state.",
+      "context": "Call from a serialized PCM setup or teardown path in sleepable context. hw_params participates in media pipeline startup and acquires the shutdown guard before touching endpoints.",
+      "lifetime": "hw_params can keep compatible endpoints or stop and replace them. On an error after it acquires the guard it closes the endpoints before releasing the guard. hw_free stops the media pipeline, clears the current format, and stops and closes endpoints if the guard is available.",
+      "returns": "snd_usb_hw_params returns zero on success or a negative pipeline, PM or endpoint setup error, including -EINVAL for an unavailable data or sync format or endpoint. snd_usb_hw_free always returns zero."
+    },
+    {
+      "id": "classes-alsa-usb-endpoint-prepare",
+      "names": [
+        "snd_usb_endpoint_prepare"
+      ],
+      "role": "Program an opened USB audio endpoint's alternate setting, sample rate, pitch and mode quirks as needed.",
+      "context": "Use sleepable context with the device active. The helper holds the card mutex and changes shared interface settings only while setup is pending.",
+      "lifetime": "The caller keeps ownership of the open endpoint. The function clears pending endpoint and interface setup flags as their work succeeds and can be called again.",
+      "returns": "Returns 1 after preparing, zero if preparation is unnecessary or the interface reference is absent, and a negative setup error."
+    },
+    {
+      "id": "classes-usb-midi-create",
+      "names": [
+        "__snd_usbmidi_create"
+      ],
+      "role": "Attach a raw MIDI device and USB streaming endpoints to an ALSA card using standard descriptors or a device-specific quirk.",
+      "context": "Call during card setup in sleepable context with the caller's MIDI list initialized. Pass usb_id as zero to derive it from the USB descriptor, and pass num_rawmidis when the device numbering must continue from a caller-provided counter.",
+      "lifetime": "ALSA rawmidi owns private MIDI state after it is created. Success adds the MIDI object to the list, updates the optional counter, and takes a no-resume interface PM reference.",
+      "returns": "Returns zero on success, or a negative allocation, descriptor, USB or rawmidi setup error. An unrecognized quirk type returns -ENXIO."
+    },
+    {
+      "id": "classes-usb-midi-disconnect",
+      "names": [
+        "snd_usbmidi_disconnect"
+      ],
+      "role": "Disconnect a USB MIDI object, drain receive and transmit URBs, stop timer and work, and clean up endpoint resources.",
+      "context": "Call in sleepable context before the USB device is deleted. Pass an individual MIDI list entry.",
+      "lifetime": "The rawmidi device retains ownership of the MIDI object until its destructor. The disconnect operation marks it dead and releases endpoint resources that require the USB device.",
+      "returns": "Returns no value."
+    },
+    {
+      "id": "classes-usb-midi-input",
+      "names": [
+        "snd_usbmidi_input_start",
+        "snd_usbmidi_input_stop"
+      ],
+      "role": "Temporarily stop MIDI input URBs or restart them for an open input stream.",
+      "context": "Serialize with input open, close and PM operations, typically through the MIDI object's mutex. Stop can sleep while killing URBs.",
+      "lifetime": "Pass an individual live MIDI list entry. The start and stop operations retain the input endpoints for subsequent use.",
+      "returns": "Both return no value. Start skips a running or unopened input. Stop skips an already stopped input."
+    },
+    {
+      "id": "classes-usb-midi-pm",
+      "names": [
+        "snd_usbmidi_suspend",
+        "snd_usbmidi_resume"
+      ],
+      "role": "Pause or restart USB MIDI input as part of USB interface suspend and resume.",
+      "context": "Use sleepable context, typically in the USB PM callback. Pass the individual MIDI list entry. The wrappers hold the MIDI object's mutex.",
+      "lifetime": "The MIDI object and endpoints stay associated with the card across suspend and resume.",
+      "returns": "Both return no value."
+    },
+    {
+      "id": "classes-line6-midi-id",
+      "names": [
+        "line6_midi_id"
+      ],
+      "role": "Supply the three-byte Line 6 manufacturer ID used in SysEx messages.",
+      "context": "Use it when composing or recognizing Line 6-specific MIDI messages.",
+      "lifetime": "This is immutable module storage.",
+      "returns": "The exported array contains 0x00, 0x01 and 0x0c."
+    },
+    {
+      "id": "classes-line6-binding",
+      "names": [
+        "line6_probe",
+        "line6_disconnect"
+      ],
+      "role": "Set up the common Line 6 ALSA card, alternate setting and control path and run model initialization, or detach an existing binding.",
+      "context": "Use the respective USB probe and disconnect paths. Probe requires exactly one USB configuration and private storage at least the size of usb_line6.",
+      "lifetime": "The ALSA card owns the Line 6 state and a USB device reference. Disconnect cancels startup work, stops the listener, tears down PCM and model state, clears interface data and frees the card when closed.",
+      "returns": "Probe returns zero, -EINVAL for insufficient storage, -ENODEV for multiple configurations, or a negative initialization error. Disconnect returns no value."
+    },
+    {
+      "id": "classes-line6-midi-pcm-init",
+      "names": [
+        "line6_init_midi",
+        "line6_init_pcm"
+      ],
+      "role": "Build the model's ALSA rawmidi device or PCM streams and mixer controls when their capability bits are set.",
+      "context": "Call from the model initialization path in sleepable context after the interface alternate setting is available. PCM requires valid playback and capture packet sizes.",
+      "lifetime": "The ALSA rawmidi or PCM device owns its private allocations through its private_free callback. PCM retains the supplied property pointer.",
+      "returns": "Both return zero when setup succeeds or the capability is absent, and negative setup errors otherwise. PCM additionally returns -EINVAL for unusable endpoint packet sizes."
+    },
+    {
+      "id": "classes-line6-duplex-streams",
+      "names": [
+        "line6_pcm_acquire",
+        "line6_pcm_release"
+      ],
+      "role": "Acquire the playback and capture buffers for an impulse or monitor stream type and optionally start both directions, or stop and release that type.",
+      "context": "Use sleepable context with a live Line 6 PCM object. The helpers hold its state mutex and acquisition can wait for prior URBs.",
+      "lifetime": "Pair acquisition with release for the same stream type. Acquisition failure releases the type in both directions. Resources still used by other types can remain active.",
+      "returns": "Acquisition returns zero on success or a negative setup error. Release returns no value."
+    },
+    {
+      "id": "classes-line6-pm",
+      "names": [
+        "line6_suspend",
+        "line6_resume"
+      ],
+      "role": "Suspend and resume the Line 6 sound card and its control listener.",
+      "context": "Use in the USB PM callbacks with CONFIG_PM and a bound interface.",
+      "lifetime": "Suspend kills the control listener and clears the optional PCM flags. Resume attempts to restart the listener, and both retain card state.",
+      "returns": "Both return zero. Resume discards control listener restart failure."
+    },
+    {
+      "id": "classes-line6-device-memory",
+      "names": [
+        "line6_read_data",
+        "line6_write_data",
+        "line6_read_serial_number"
+      ],
+      "role": "Perform Line 6 vendor memory accesses with status polling. The serial-number helper reads four bytes at the device's serial-number address.",
+      "context": "Use sleepable context and keep the device active. Serialize request and status sequences against other callers. Addresses are 16-bit. Read and write length limits in the code are 255 and 65535 respectively.",
+      "lifetime": "Buffers remain caller-owned throughout. The serial-number helper stores the bytes directly at the supplied u32 pointer.",
+      "returns": "All three return zero on success or a USB error. Read and write return -EINVAL for invalid address or length and -EIO for polling or device response failure. Write may also return -ENOMEM."
+    },
+    {
+      "id": "classes-line6-send-synchronous",
+      "names": [
+        "line6_send_raw_message",
+        "line6_send_sysex_message"
+      ],
+      "role": "Send a message in endpoint-sized synchronous control-path fragments using the configured bulk or interrupt transport. The SysEx helper includes the existing framing in the transfer.",
+      "context": "Use sleepable context with a live initialized model and a USB-suitable buffer covering all fragments, including SysEx framing where applicable.",
+      "lifetime": "The input buffer remains caller-owned and valid through the synchronous calls.",
+      "returns": "The raw helper sums the requested fragment lengths for successful USB calls and stops on error. It discards transport errors and successful calls' actual lengths. The SysEx helper subtracts framing size from that count, so early failure can yield a negative count."
+    },
+    {
+      "id": "classes-line6-sysex-buffer",
+      "names": [
+        "line6_alloc_sysex_buffer"
+      ],
+      "role": "Allocate a SysEx buffer and fill its framing bytes, manufacturer ID and two command bytes.",
+      "context": "Uses GFP_ATOMIC. Pass a valid nonnegative payload size, then initialize the space between the command bytes and the end marker.",
+      "lifetime": "The caller owns the returned buffer and frees it with kfree after use.",
+      "returns": "Returns the allocated buffer or NULL on allocation failure."
+    },
+    {
+      "id": "classes-line6-send-asynchronous",
+      "names": [
+        "line6_send_raw_message_async"
+      ],
+      "role": "Start a chain of USB URB completions to send a raw Line 6 control message in endpoint-sized fragments.",
+      "context": "Uses GFP_ATOMIC for allocation and submission. Supply a live model and a DMA-suitable payload.",
+      "lifetime": "The URB references the caller's bytes directly. Keep the bytes and Line 6 state alive until transmission has stopped. The caller must establish that lifetime outside this API, which returns only initial submission status.",
+      "returns": "Returns zero when the first fragment queues or a negative allocation, endpoint validation or initial submission error. Completion advances by the requested fragment size and discards completion status."
+    },
+    {
+      "id": "classes-line6-version-request",
+      "names": [
+        "line6_version_request_async"
+      ],
+      "role": "Submit the standard Line 6 MIDI device version request asynchronously.",
+      "context": "Uses GFP_ATOMIC and delegates to the raw asynchronous sender.",
+      "lifetime": "Linux 7.1.8 frees the copied request buffer immediately after submission, while the underlying URB borrows it. Successful submission therefore has a buffer lifetime defect.",
+      "returns": "Returns zero for first-fragment submission or a negative allocation or submission error."
+    },
+    {
+      "id": "classes-hid-device-ids",
+      "names": [
+        "HID_DEVICE",
+        "HID_USB_DEVICE",
+        "HID_BLUETOOTH_DEVICE",
+        "HID_I2C_DEVICE"
+      ],
+      "role": "Initialize device IDs for a HID driver's match table.",
+      "context": "Use inside a hid_device_id initializer. HID_DEVICE accepts explicit bus and group, while the bus-specific forms fill that bus, vendor and product only.",
+      "lifetime": "Match table storage belongs to the driver and must stay available while the driver is registered.",
+      "returns": "Each macro expands to designated initializer fields."
+    },
+    {
+      "id": "classes-hid-event-match-ids",
+      "names": [
+        "HID_REPORT_ID",
+        "HID_USAGE_ID"
+      ],
+      "role": "Initialize HID driver report-type and usage matching entries.",
+      "context": "Use HID_REPORT_ID for a hid_report_id entry and HID_USAGE_ID for a hid_usage_id entry. Their supplied arguments fill the report type or the HID usage, Linux event type and code.",
+      "lifetime": "The driver provides the table and keeps it live for callbacks that use the filters.",
+      "returns": "Each macro expands to designated initializer fields."
+    },
+    {
+      "id": "classes-hid-application-predicate",
+      "names": [
+        "IS_INPUT_APPLICATION"
+      ],
+      "role": "Check whether a HID application usage is in the core's input application set.",
+      "context": "Supply a stable HID usage value. The comparisons may evaluate the argument repeatedly.",
+      "lifetime": "The macro stores no state.",
+      "returns": "Yields true for the selected Generic Desktop and Digitizer ranges, System Control, Consumer Control and Wireless Radio Controls."
+    },
+    {
+      "id": "classes-hid-object-conversion",
+      "names": [
+        "to_hid_device",
+        "to_hid_driver"
+      ],
+      "role": "Recover a HID device or driver from its embedded driver-core object.",
+      "context": "Pass the device member of a live hid_device or the driver member of a live hid_driver as appropriate.",
+      "lifetime": "Both results are borrowed without taking a reference.",
+      "returns": "Expands to the containing hid_device or hid_driver pointer."
+    },
+    {
+      "id": "classes-hid-driver-data",
+      "names": [
+        "hid_get_drvdata",
+        "hid_set_drvdata"
+      ],
+      "role": "Read or write the bound HID driver's opaque private-data pointer in the embedded device.",
+      "context": "Use with a live HID device and serialize publication, use and cleanup of the private data in the driver.",
+      "lifetime": "The driver retains ownership of pointed-to storage.",
+      "returns": "Get returns the stored pointer. Set returns no value."
+    },
+    {
+      "id": "classes-hid-first-battery",
+      "names": [
+        "hid_get_battery"
+      ],
+      "role": "Read the first active HID battery entry.",
+      "context": "Available only with CONFIG_HID_BATTERY_STRENGTH. Use while the HID battery list is stable.",
+      "lifetime": "The returned battery entry is borrowed and its lifetime is tied to the device's battery list.",
+      "returns": "Returns the first hid_battery pointer or NULL for an empty list."
+    },
+    {
+      "id": "classes-hid-usb-transport-predicate",
+      "names": [
+        "hid_is_usb"
+      ],
+      "role": "Check whether a HID device uses the USB HID low-level driver.",
+      "context": "Use with a live HID device whose transport has been assigned and a reachable CONFIG_USB_HID implementation.",
+      "lifetime": "The helper compares a pointer and acquires no reference.",
+      "returns": "Returns true when ll_driver equals the USB HID transport implementation."
+    },
+    {
+      "id": "classes-usb-input-identity",
+      "names": [
+        "usb_to_input_id"
+      ],
+      "role": "Populate an input_id from a USB device descriptor.",
+      "context": "Provide a live USB device and writable input_id storage.",
+      "lifetime": "The result contains copies of the identity fields and holds no USB reference.",
+      "returns": "Returns no value. It fills BUS_USB and host-order vendor, product and bcdDevice values."
+    },
+    {
+      "id": "classes-hid-core-bus",
+      "names": [
+        "hid_bus_type"
+      ],
+      "role": "Identify the HID driver-core bus with the core's match, probe, remove and uevent methods.",
+      "context": "Use the bus in driver-core operations after HID core initialization.",
+      "lifetime": "The HID core owns this static const bus object and controls its registration.",
+      "returns": "The exported object supplies the bus identity and has no call result."
+    },
+    {
+      "id": "classes-hid-device-lifecycle",
+      "names": [
+        "hid_allocate_device",
+        "hid_add_device",
+        "hid_destroy_device"
+      ],
+      "role": "Allocate a HID device, register it on the HID bus after transport parsing, or remove it and drop the caller's device reference.",
+      "context": "Use sleepable context. Before add, initialize identity, parent and low-level transport callbacks, including parse and raw_request.",
+      "lifetime": "Release every successful allocation with hid_destroy_device, including after a failed add. Destroy removes a published device, tears down descriptor state and drops the device reference. Final object freeing follows the reference count.",
+      "returns": "Allocate returns a device or ERR_PTR on allocation or BPF initialization failure. Add returns zero, -EBUSY for an already added device, -ENODEV for an ignored device or absent descriptor, -EINVAL for missing raw_request, or the parse or registration error. Destroy returns no value."
+    },
+    {
+      "id": "classes-hid-final-reference",
+      "names": [
+        "hiddev_free"
+      ],
+      "role": "Destroy HID report and descriptor storage and free the enclosing hid_device after its final private kref.",
+      "context": "This is the HID core release callback passed to kref_put for hid_device.ref.",
+      "lifetime": "Invoking the callback consumes the final reference and destroys the HID device allocation.",
+      "returns": "Returns no value."
+    },
+    {
+      "id": "classes-hid-driver-registration",
+      "names": [
+        "__hid_register_driver",
+        "hid_register_driver",
+        "hid_unregister_driver",
+        "module_hid_driver"
+      ],
+      "role": "Register a HID driver with its driver-core owner and module name, or unregister it and free dynamic IDs.",
+      "context": "Use sleepable initialization or exit context. hid_register_driver supplies THIS_MODULE and KBUILD_MODNAME. Use module_hid_driver once when the module needs standard init and exit.",
+      "lifetime": "Driver and ID table storage must stay alive until unregister, which also triggers rescanning for other drivers.",
+      "returns": "Both register forms return zero or the driver-core registration error. Unregister returns no value. module_hid_driver emits init and exit code."
+    },
+    {
+      "id": "classes-hid-table-match",
+      "names": [
+        "hid_match_one_id",
+        "hid_match_id",
+        "hid_match_device"
+      ],
+      "role": "Compare a HID device's bus, group, vendor and product against match entries and their wildcard values.",
+      "context": "hid_match_id walks an ID table ending at a zero bus field. hid_match_device first searches registered dynamic IDs under the driver spinlock, then falls back to the static table.",
+      "lifetime": "Any returned ID is borrowed. Keep the table or registered driver alive while the result is used.",
+      "returns": "hid_match_one_id returns a boolean. hid_match_id and hid_match_device return the first matching entry or NULL."
+    },
+    {
+      "id": "classes-hid-path-match",
+      "names": [
+        "hid_compare_device_paths"
+      ],
+      "role": "Compare physical HID paths up to the last supplied separator.",
+      "context": "Supply two live devices with terminated physical paths containing the separator. The implementation subtracts the result of strrchr from the start of each path.",
+      "lifetime": "The paths are read during the call and remain device-owned.",
+      "returns": "Returns true only if the prefix lengths are equal and positive and their bytes match."
+    },
+    {
+      "id": "classes-hid-quirk-lookup",
+      "names": [
+        "hid_lookup_quirk",
+        "hid_ignore"
+      ],
+      "role": "Derive the effective HID quirk mask and decide whether HID core should ignore a device.",
+      "context": "hid_lookup_quirk takes the dynamic quirk mutex. It applies certain device-specific rules directly and otherwise uses a dynamic override or the combination of initial and static quirks. hid_ignore uses the current hdev quirk mask and device identity.",
+      "lifetime": "Both operations read device state without taking references. The caller chooses when to assign the returned quirk mask.",
+      "returns": "hid_lookup_quirk returns a bitmask. hid_ignore returns a boolean, with HID_QUIRK_NO_IGNORE taking precedence over HID_QUIRK_IGNORE."
+    },
+    {
+      "id": "classes-hid-quirk-parameters",
+      "names": [
+        "hid_quirks_init",
+        "hid_quirks_exit"
+      ],
+      "role": "Apply module-supplied HID quirk overrides or free dynamic quirk entries for a bus.",
+      "context": "Call in sleepable module setup or teardown context. Init walks up to count strings ending at the first NULL and expects a hexadecimal vendor, product and quirk mask separated by colons. Exit with HID_BUS_ANY removes every override.",
+      "lifetime": "The core keeps allocated quirk entries. The parameter strings are consumed during initialization.",
+      "returns": "Init always returns zero and logs invalid strings or update failures. Exit returns no value."
+    },
+    {
+      "id": "classes-hid-transport-descriptor",
+      "names": [
+        "hid_parse_report"
+      ],
+      "role": "Save a copy of the transport's original report descriptor for later core parsing.",
+      "context": "Call from the low-level driver's parse callback with a readable buffer and its length. It uses GFP_KERNEL.",
+      "lifetime": "The caller may release the source after return. The device owns the descriptor copy.",
+      "returns": "Returns zero on success or -ENOMEM."
+    },
+    {
+      "id": "classes-hid-open-descriptor",
+      "names": [
+        "hid_open_report",
+        "hid_parse"
+      ],
+      "role": "Parse the HID report descriptor into collections, reports and fields after applying the bound driver's optional report fixup.",
+      "context": "Call from sleepable HID driver probe before hid_hw_start. hid_parse is the driver-facing wrapper around hid_open_report.",
+      "lifetime": "The core owns parsed fields and descriptor storage. A parse error closes the partially built report state.",
+      "returns": "Both return zero on success, -EBUSY for already parsed state, -ENODEV for a missing descriptor, -ENOMEM for a failed copy, or the parser error."
+    },
+    {
+      "id": "classes-hid-register-report",
+      "names": [
+        "hid_register_report"
+      ],
+      "role": "Look up or add a report for a type and ID, storing its application on a new entry.",
+      "context": "Use sleepable context with a valid HID report type and serialized report table access.",
+      "lifetime": "The report belongs to the HID device. A nonzero ID marks the report type as numbered.",
+      "returns": "Returns the existing or newly allocated report, or NULL if the ID is out of range or allocation fails."
+    },
+    {
+      "id": "classes-hid-report-lookups",
+      "names": [
+        "hid_validate_values",
+        "hid_find_field"
+      ],
+      "role": "Locate values and fields in stable parsed HID report tables.",
+      "context": "hid_validate_values checks the report type, ID, field index and minimum value count. ID zero selects the first report in the type's list. hid_find_field requires a valid report type and scans matching application reports for the requested usage.",
+      "lifetime": "The report or field is borrowed from the parsed device and expires with that report state.",
+      "returns": "hid_validate_values returns the report or NULL for missing or insufficient values and logs diagnostics. hid_find_field returns the first matching field or NULL."
+    },
+    {
+      "id": "classes-hid-report-bit-extract",
+      "names": [
+        "hid_field_extract"
+      ],
+      "role": "Extract a little-endian HID bitfield at a bit offset.",
+      "context": "Ensure the readable buffer covers the requested bits. The helper clamps widths above 32 and warns once.",
+      "lifetime": "The caller owns the report buffer.",
+      "returns": "Returns the unsigned field value."
+    },
+    {
+      "id": "classes-hid-report-field-value",
+      "names": [
+        "hid_set_field"
+      ],
+      "role": "Set a cached HID field value for later encoding and transfer.",
+      "context": "Use with a parsed report and synchronize field updates with other report users. A field with a negative logical minimum requires the value to fit its signed bit width.",
+      "lifetime": "The device retains the cached value. The function borrows the field.",
+      "returns": "Returns zero, or -1 for a NULL field, an invalid offset or a value outside the representable signed range."
+    },
+    {
+      "id": "classes-hid-report-encode",
+      "names": [
+        "hid_report_len",
+        "hid_alloc_report_buf",
+        "hid_output_report"
+      ],
+      "role": "Compute the HID report wire length, allocate a padded encoding buffer or serialize the cached report fields into it.",
+      "context": "Pass a stable report. Use hid_alloc_report_buf before encoding and choose the allocation flags for the caller's context. For raw requests reserve byte zero for report ID zero when using a buffer for an unnumbered report.",
+      "lifetime": "The allocation belongs to the caller and is freed with kfree. hid_output_report writes in place and retains no buffer.",
+      "returns": "hid_report_len returns the rounded payload byte count plus an ID byte for a nonzero ID. hid_alloc_report_buf returns a zeroed buffer with seven bytes of padding and an extra slot for unnumbered requests, or NULL. hid_output_report returns no value."
+    },
+    {
+      "id": "classes-hid-resolution-multiplier",
+      "names": [
+        "hid_setup_resolution_multiplier"
+      ],
+      "role": "Apply cached HID Resolution Multiplier feature values to corresponding input usage state.",
+      "context": "Run after descriptor parsing and before event processing, and update after a SetRequest that changes the multiplier.",
+      "lifetime": "The helper modifies device-owned parsed usage state. The device applies multiplication in hardware.",
+      "returns": "Returns no value."
+    },
+    {
+      "id": "classes-hid-receive-input-report",
+      "names": [
+        "hid_input_report",
+        "hid_safe_input_report"
+      ],
+      "role": "Deliver a lower-level transport report through HID BPF, the bound driver's raw-event callback and the HID report processor.",
+      "context": "Use a valid report type and writable data. The entry point tries the driver input semaphore and can reject input while probe or removal holds it. hid_safe_input_report takes allocated capacity separately from received length so the core can pad short reports when space permits.",
+      "lifetime": "The buffer is borrowed for synchronous dispatch. Listeners needing retained bytes copy them, and padding can modify the supplied buffer.",
+      "returns": "Returns zero on success, -ENODEV for an absent device or driver, -EBUSY when input is locked, -1 for an empty or unknown report, or the BPF, driver or report processor error."
+    },
+    {
+      "id": "classes-hid-raw-event-dispatch",
+      "names": [
+        "hid_report_raw_event"
+      ],
+      "role": "Decode a report already accepted for raw processing and dispatch it to active hiddev, hidraw, input and driver consumers.",
+      "context": "Provide a valid report type, serialized device dispatch and writable packet storage sized for any zero padding. This helper performs the raw report dispatch without the higher-level input semaphore or BPF entry handling.",
+      "lifetime": "The packet is borrowed during dispatch. hidraw queues its own copies for eligible readers.",
+      "returns": "Returns zero after handling or for an unknown ID, -EINVAL for unusable lengths or insufficient capacity for expected fields, or a hidraw allocation error."
+    },
+    {
+      "id": "classes-hid-input-gate",
+      "names": [
+        "hid_device_io_start",
+        "hid_device_io_stop"
+      ],
+      "role": "Temporarily enable incoming reports during probe or removal and then restore the core's input gate.",
+      "context": "Only the task performing HID probe or remove should call these. Start releases the input semaphore. Stop can block while reacquiring it.",
+      "lifetime": "Balance start and stop within the probing or removing driver's sequencing. Reports may reach callbacks while the gate is open.",
+      "returns": "Both return no value and warn when already in the requested state."
+    },
+    {
+      "id": "classes-hid-listener-binding",
+      "names": [
+        "hid_connect",
+        "hid_disconnect"
+      ],
+      "role": "Attach HID input, hiddev, hidraw or driver consumers selected by the connection mask and device quirks, or remove claimed consumers.",
+      "context": "Call in sleepable context after report parsing, typically through hid_hw_start and hid_hw_stop. hiddev claims are restricted to USB. The driver may rely on a raw_event callback without another claim.",
+      "lifetime": "The links and claim bits are owned by the HID core. Disconnect tears down active consumers, clears claims and detaches BPF.",
+      "returns": "Connect returns zero with a viable client path, -ENODEV if there is no claim and no raw_event callback, or a BPF connect error. Disconnect returns no value."
+    },
+    {
+      "id": "classes-hid-transport-start",
+      "names": [
+        "hid_hw_start",
+        "hid_hw_stop"
+      ],
+      "role": "Start or stop the underlying HID transport and its selected core consumers.",
+      "context": "Call start in sleepable probe after hid_parse. A zero connection mask starts the transport alone. Call stop during removal or probe rollback after a successful start.",
+      "lifetime": "Transport start allocates its own resources. Start stops the transport if listener connection fails. Stop disconnects listeners before releasing transport resources.",
+      "returns": "Start returns zero or the transport or connection error. Stop returns no value."
+    },
+    {
+      "id": "classes-hid-transport-open",
+      "names": [
+        "hid_hw_open",
+        "hid_hw_close"
+      ],
+      "role": "Manage the reference count for clients interested in HID event delivery.",
+      "context": "Use sleepable context after successful hid_hw_start. The helpers hold the low-level open mutex and call transport hooks on the first open and final close.",
+      "lifetime": "Pair each successful open with one close. A failed first transport open rolls back the count. Optional driver callbacks run inside the mutex. The first-open hook runs even when the transport open fails.",
+      "returns": "Open returns zero, an interrupted mutex error, or the low-level open result. Close returns no value."
+    },
+    {
+      "id": "classes-hid-parsed-report-request",
+      "names": [
+        "hid_hw_request",
+        "__hid_request"
+      ],
+      "role": "Request a HID GET_REPORT or SET_REPORT using parsed report state. hid_hw_request chooses the transport request callback or the generic __hid_request fallback.",
+      "context": "Use a live parsed report from a context suitable for the transport. The fallback allocates with GFP_KERNEL and uses a synchronous raw request.",
+      "lifetime": "The generic fallback frees its temporary buffer after transfer. A successful GET_REPORT is submitted to the input path. Keep parsed report state valid for the chosen transport's request processing.",
+      "returns": "hid_hw_request returns no value. __hid_request returns zero after a successful raw transfer, without propagating GET_REPORT input dispatch errors, or returns -ENOMEM or a raw request error."
+    },
+    {
+      "id": "classes-hid-raw-report-request",
+      "names": [
+        "hid_hw_raw_request",
+        "__hid_hw_raw_request"
+      ],
+      "role": "Send a HID GET_REPORT or SET_REPORT using caller-provided mutable bytes. The internal form also accepts HID BPF source and origin information.",
+      "context": "Use the context required by the low-level callback. USB HID uses a synchronous control transfer and expects byte zero for the report ID, including the zero placeholder for unnumbered reports.",
+      "lifetime": "Keep the buffer valid during dispatch. The transport and BPF hooks can update bytes during the call.",
+      "returns": "Returns the low-level transfer count or negative error, a nonzero BPF result when the hook intercepts the request, or -EINVAL for absent storage or a length outside the supported range."
+    },
+    {
+      "id": "classes-hid-raw-out-report",
+      "names": [
+        "hid_hw_output_report",
+        "__hid_hw_output_report"
+      ],
+      "role": "Send a raw HID output report through the low-level output operation. The internal form also accepts HID BPF source and origin information.",
+      "context": "Use the context required by the low-level callback. USB HID typically uses a synchronous interrupt OUT transfer and expects byte zero for the report ID or zero placeholder.",
+      "lifetime": "Keep the buffer valid during BPF and transport dispatch.",
+      "returns": "Returns a transfer count or transport error, a nonzero intercepting BPF result, -EINVAL for invalid storage or length, or -ENOSYS if output_report is unsupported."
+    },
+    {
+      "id": "classes-hid-transport-power-output",
+      "names": [
+        "hid_hw_power",
+        "hid_hw_idle"
+      ],
+      "role": "Dispatch an optional HID transport power hint or idle request.",
+      "context": "Use a live device and the context required by the callback. Supply a PM_HINT level for power and a report ID, idle value and request type for idle. USB HID idle accepts HID_REQ_SET_IDLE.",
+      "lifetime": "Neither wrapper adds a device reference or retains caller storage.",
+      "returns": "Each returns its callback result or zero if the callback is absent. USB HID idle returns -EINVAL for request types other than HID_REQ_SET_IDLE."
+    },
+    {
+      "id": "classes-hid-transport-wait",
+      "names": [
+        "hid_hw_wait"
+      ],
+      "role": "Wait for buffered HID I/O through the transport's optional wait callback.",
+      "context": "Use sleepable context for transports whose wait can block.",
+      "lifetime": "The caller retains the live HID device throughout the wait.",
+      "returns": "Returns no value and discards the callback result. The wrapper is a no-op without a wait callback."
+    },
+    {
+      "id": "classes-hid-wakeup-query",
+      "names": [
+        "hid_hw_may_wakeup"
+      ],
+      "role": "Check whether the HID device may be a system suspend wakeup source.",
+      "context": "Use with a live HID device and initialized low-level driver.",
+      "lifetime": "The function borrows the device and its parent during the query.",
+      "returns": "Returns the transport callback result, otherwise the parent device's wakeup eligibility if present, otherwise false."
+    },
+    {
+      "id": "classes-hid-driver-pm",
+      "names": [
+        "hid_driver_suspend",
+        "hid_driver_resume",
+        "hid_driver_reset_resume"
+      ],
+      "role": "Invoke the bound HID driver's suspend, resume or reset-resume method.",
+      "context": "Call from the corresponding transport PM path with a live HID device and serialized binding state.",
+      "lifetime": "Binding and device ownership remain with the HID core.",
+      "returns": "Returns the callback result, or zero if the callback is absent or CONFIG_PM is disabled."
+    },
+    {
+      "id": "classes-hid-input-keys",
+      "names": [
+        "hid_check_keys_pressed"
+      ],
+      "role": "Check the input key state of a HID device's claimed input consumers.",
+      "context": "Use while the HID input list and devices are live. The helper scans the input key bitmaps.",
+      "lifetime": "The bitmaps are read in place and no references are added.",
+      "returns": "Returns 1 if a scanned key bit is set, or zero when none are seen or input is unclaimed."
+    },
+    {
+      "id": "classes-hid-input-usage-map",
+      "names": [
+        "hid_map_usage",
+        "hid_map_usage_clear"
+      ],
+      "role": "Assign a HID usage to a Linux absolute, relative, key, LED or miscellaneous event and expose the associated input capability bitmap.",
+      "context": "Call while configuring a hid_input with writable usage, bitmap-pointer and maximum-code outputs. The clear variant clears the requested capability bit after a valid mapping.",
+      "lifetime": "The returned bitmap through bit belongs to the input device and remains valid with it.",
+      "returns": "Both return no value. On success they fill usage type and code and the two outputs. For an unsupported type or out-of-range code they set the bitmap output to NULL and leave usage and maximum unchanged."
+    },
+    {
+      "id": "classes-hidinput-binding",
+      "names": [
+        "hidinput_connect",
+        "hidinput_disconnect"
+      ],
+      "role": "Build and register Linux input devices from HID reports and usages, or unregister them and cancel LED work.",
+      "context": "Use sleepable context with parsed reports. Without force, connection requires an eligible application or physical collection.",
+      "lifetime": "Input state belongs to the HID core. Connection unwinds allocated and registered input devices on failure, and disconnection cancels pending LED work after device removal.",
+      "returns": "Connect returns zero when inputs register and -1 on failure. Disconnect returns no value."
+    },
+    {
+      "id": "classes-hidinput-events",
+      "names": [
+        "hidinput_hid_event",
+        "hidinput_report_event"
+      ],
+      "role": "Deliver mapped HID usages through the input subsystem and signal report completion.",
+      "context": "Use from HID report dispatch with parsed fields and synchronized input lifetime. The usage handler also handles power or battery usages and special mappings such as hats. Report completion skips its sync call under HID_QUIRK_NO_INPUT_SYNC.",
+      "lifetime": "All report, field and input objects are borrowed from the HID device during dispatch.",
+      "returns": "Both return no value. hidinput_report_event runs input_sync for each current input device when enabled."
+    },
+    {
+      "id": "classes-hidinput-led-query",
+      "names": [
+        "hidinput_get_led_field",
+        "hidinput_count_leds"
+      ],
+      "role": "Find an LED output field or count enabled LED usages in the parsed output reports.",
+      "context": "Call with stable report and usage arrays. The count reads cached field values.",
+      "lifetime": "A field result is borrowed and expires with the report state.",
+      "returns": "hidinput_get_led_field returns the first field with an EV_LED mapping or NULL. hidinput_count_leds returns the count of EV_LED usage slots whose cached value is nonzero."
+    },
+    {
+      "id": "classes-hidinput-axis-resolution",
+      "names": [
+        "hidinput_calc_abs_res"
+      ],
+      "role": "Compute input-axis resolution from HID physical and logical ranges and units.",
+      "context": "Supply the parsed field and the Linux absolute axis code.",
+      "lifetime": "The field remains owned by the report and is only read.",
+      "returns": "Returns a rounded resolution in logical units per millimeter, radian or gram as applicable, or zero for unsupported units or axes, invalid bounds, detected arithmetic overflow or a ratio that rounds to zero."
+    },
+    {
+      "id": "classes-hidinput-reset-resume",
+      "names": [
+        "hidinput_reset_resume"
+      ],
+      "role": "Renegotiate HID input resolution multipliers after device reset.",
+      "context": "Call in the serialized reset-resume path with HID reports and transport ready for feature requests.",
+      "lifetime": "The input mappings and feature state belong to the existing HID device.",
+      "returns": "Returns no value."
+    },
+    {
+      "id": "classes-hid-pid-force-feedback",
+      "names": [
+        "hid_pidff_init_with_quirks"
+      ],
+      "role": "Initialize a HID Physical Interface Device force feedback implementation with the supplied initial quirk flags.",
+      "context": "Use in sleepable HID probe after creating an input device. The helper temporarily opens the HID input gate to exchange PID reports. With CONFIG_HID_PID disabled its header defines a NULL callback.",
+      "lifetime": "The input force-feedback device owns the private PID state after successful setup. Failure closes the temporary I/O gate if opened and frees the state.",
+      "returns": "Returns zero on success, -ENODEV for missing required reports, -ENOMEM for allocation failure, -EPERM for an unsupported pool mode, or a report or input setup error."
+    },
+    {
+      "id": "classes-hiddev-binding",
+      "names": [
+        "hiddev_connect",
+        "hiddev_disconnect"
+      ],
+      "role": "Register or remove a USB hiddev character device for a HID device.",
+      "context": "Use sleepable context and a live USB HID transport. Unless forced, connect requires an application collection outside the input application set.",
+      "lifetime": "The HID device holds the hiddev state while attached. Disconnect removes the USB minor and marks the hiddev absent. Open files can retain state until their last close.",
+      "returns": "Connect returns zero, -EINVAL for an ineligible collection, -ENOMEM, or the USB minor registration error. With CONFIG_USB_HIDDEV disabled it returns -1. Disconnect returns no value and becomes a no-op in that configuration."
+    },
+    {
+      "id": "classes-hiddev-event-delivery",
+      "names": [
+        "hiddev_hid_event",
+        "hiddev_report_event"
+      ],
+      "role": "Enqueue a usage event or report boundary for hiddev file readers.",
+      "context": "Use from HID dispatch with an active hiddev claim. Report markers are queued only for readers with HIDDEV_FLAG_REPORT.",
+      "lifetime": "The event record is copied into each recipient's queue while its spinlock is held. The used field, usage and report remain caller-owned.",
+      "returns": "Both return no value and become no-ops with CONFIG_USB_HIDDEV disabled."
+    },
+    {
+      "id": "classes-hiddev-string-ioctls",
+      "names": [
+        "HIDIOCGNAME",
+        "HIDIOCGPHYS"
+      ],
+      "role": "Construct hiddev ioctl requests for the HID device name or physical path, with the caller's capacity encoded in the ioctl number.",
+      "context": "Use from userspace with a live hiddev file and a writable buffer of the encoded length.",
+      "lifetime": "The kernel copies the string bytes into caller storage. A truncated copy may omit the terminating NUL.",
+      "returns": "The macros yield ioctl command numbers. An ioctl returns the bytes copied including the NUL when it fits, -EFAULT for a bad pointer, or -ENODEV after disconnect."
+    },
+    {
+      "id": "classes-hidraw-core-registration",
+      "names": [
+        "hidraw_init",
+        "hidraw_exit"
+      ],
+      "role": "Create or remove the hidraw character device range, class and cdev.",
+      "context": "These are HID subsystem initialization and exit helpers.",
+      "lifetime": "The subsystem owns the registered range and class. Init unwinds the resources it has registered if a later step fails.",
+      "returns": "Init returns zero or the registration failure and the CONFIG_HIDRAW disabled stub returns zero. Exit returns no value and is a no-op in that configuration."
+    },
+    {
+      "id": "classes-hidraw-binding",
+      "names": [
+        "hidraw_connect",
+        "hidraw_disconnect"
+      ],
+      "role": "Create or destroy a hidraw character device for a HID device.",
+      "context": "Use sleepable context with a live HID device. The helpers take the write side of the global hidraw minors semaphore.",
+      "lifetime": "Disconnect removes the node, marks the hidraw instance absent and closes the hardware for open clients. Instance storage can survive until open file references are gone.",
+      "returns": "Connect returns zero, -ENOMEM, -EINVAL when no minor is available, or the device creation error. The CONFIG_HIDRAW disabled stub returns -1. Disconnect has no return value and is a no-op in that configuration."
+    },
+    {
+      "id": "classes-hidraw-raw-delivery",
+      "names": [
+        "hidraw_report_event"
+      ],
+      "role": "Queue a copy of a report to each eligible open hidraw file and wake readers.",
+      "context": "Use from the HID event path while hidraw is connected. It allocates report copies with GFP_ATOMIC under the list spinlock and skips revoked or full queues.",
+      "lifetime": "Each accepting queue owns its copy. The original report can be reused after return.",
+      "returns": "Returns zero or -ENOMEM if a queue copy fails. Queues visited before a failure can already hold the report. The CONFIG_HIDRAW disabled stub returns zero."
+    },
+    {
+      "id": "classes-hidraw-string-ioctls",
+      "names": [
+        "HIDIOCGRAWNAME",
+        "HIDIOCGRAWPHYS",
+        "HIDIOCGRAWUNIQ"
+      ],
+      "role": "Construct hidraw ioctl requests for the name, physical path or unique identifier with an encoded user buffer capacity.",
+      "context": "Use from userspace with a live hidraw file and writable buffer. Select the command matching the desired field.",
+      "lifetime": "The kernel writes directly to caller-provided storage. A truncated string may lack a terminating NUL.",
+      "returns": "The macros yield ioctl command numbers. An ioctl returns the bytes copied including NUL when it fits, -EFAULT for a bad pointer, or -ENODEV when disconnected or revoked."
+    },
+    {
+      "id": "classes-hidraw-get-report-ioctls",
+      "names": [
+        "HIDIOCGFEATURE",
+        "HIDIOCGINPUT",
+        "HIDIOCGOUTPUT"
+      ],
+      "role": "Construct hidraw request numbers to fetch feature, input or output reports using the transport's raw GET_REPORT path.",
+      "context": "Use from userspace with a live hidraw file and a writable buffer whose first byte is the requested report number or zero for unnumbered reports. The encoded buffer size must be at least two and at most HID_MAX_BUFFER_SIZE, with any smaller transport limit applying as well.",
+      "lifetime": "The kernel uses a temporary transfer buffer and copies reply bytes back to the caller's buffer.",
+      "returns": "The macros yield ioctl command numbers. The ioctl returns the copied byte count capped at capacity or a negative error, including -EINVAL for invalid length, -ENOMEM, -EFAULT, -ENODEV, or a transport error."
+    },
+    {
+      "id": "classes-hidraw-set-report-ioctls",
+      "names": [
+        "HIDIOCSFEATURE",
+        "HIDIOCSINPUT",
+        "HIDIOCSOUTPUT"
+      ],
+      "role": "Construct hidraw request numbers for sending feature, input or output reports. The output path tries the interrupt-style transport operation when allowed and falls back to SET_REPORT on -ENOSYS.",
+      "context": "Use from userspace with a live hidraw file. Supply a report ID or zero placeholder as the first byte and encode the entire buffer length, at least two and at most HID_MAX_BUFFER_SIZE.",
+      "lifetime": "The kernel copies the user payload to a temporary buffer and frees the copy after the transport call.",
+      "returns": "The macros yield ioctl command numbers. The ioctl returns the transport byte count or a negative error, including -EINVAL for invalid length, -ENODEV after disconnect or revocation and any user-copy or transport error."
+    },
+    {
+      "id": "classes-hid-log-debug-file",
+      "names": [
+        "dbg_hid"
+      ],
+      "role": "Emit a HID debug message prefixed by the source file.",
+      "context": "Uses pr_debug and follows the build's debug logging and dynamic-debug settings.",
+      "lifetime": "The macro passes the format and arguments to the logging facility and acquires no HID device reference.",
+      "returns": "This is a diagnostic macro without an operation status."
+    },
+    {
+      "id": "classes-hid-log-levels",
+      "names": [
+        "hid_err",
+        "hid_warn",
+        "hid_notice",
+        "hid_info",
+        "hid_dbg"
+      ],
+      "role": "Emit a device-scoped log message at the selected HID log level.",
+      "context": "Use with a live HID device. hid_dbg follows the device debug logging configuration.",
+      "lifetime": "The macro references the device while formatting the message and retains no driver data.",
+      "returns": "These logging macros provide no operation status."
+    },
+    {
+      "id": "classes-hid-log-once",
+      "names": [
+        "hid_err_once",
+        "hid_warn_once",
+        "hid_notice_once",
+        "hid_info_once",
+        "hid_dbg_once"
+      ],
+      "role": "Emit a device-scoped HID diagnostic subject to the corresponding dev logging call site's once behavior.",
+      "context": "Use with a live HID device. Debug once also follows the build's debug logging configuration.",
+      "lifetime": "The once state belongs to the call site and can be shared by messages from different devices passed there.",
+      "returns": "These logging macros provide no operation status."
+    },
+    {
+      "id": "classes-hid-log-ratelimited",
+      "names": [
+        "hid_err_ratelimited",
+        "hid_warn_ratelimited",
+        "hid_notice_ratelimited",
+        "hid_info_ratelimited",
+        "hid_dbg_ratelimited"
+      ],
+      "role": "Emit a device-scoped HID log message with the corresponding dev logging rate limit.",
+      "context": "Use with a live HID device. Debug messages also follow the debug logging configuration.",
+      "lifetime": "Rate-limit state belongs to the call site. The macro borrows the device during evaluation.",
+      "returns": "These logging macros provide no operation status."
+    },
+    {
+      "id": "classes-media-usb-device-init",
+      "names": [
+        "__media_device_usb_init",
+        "media_device_usb_init"
+      ],
+      "role": "Initialize a preallocated Media Controller device using a USB device's identity, bus path and revision.",
+      "context": "Use before media device registration with CONFIG_MEDIA_CONTROLLER and CONFIG_USB enabled. media_device_usb_init passes KBUILD_MODNAME as driver name. The direct form uses product or a fallback string if the board name is NULL.",
+      "lifetime": "The caller owns the media_device and handles later media device registration and cleanup. The stored parent device pointer is borrowed.",
+      "returns": "Both forms return no value. The header implementation is a no-op when CONFIG_MEDIA_CONTROLLER is disabled."
+    },
+    {
+      "id": "classes-media-usb-shared-device",
+      "names": [
+        "media_device_usb_allocate",
+        "media_device_delete"
+      ],
+      "role": "Acquire or release a reference to a Media Controller device shared by drivers of one USB device.",
+      "context": "Use sleepable context. Pass KBUILD_MODNAME and THIS_MODULE for each caller's ownership tracking. Allocation looks up the USB device by its embedded device pointer and initializes a new shared entry when needed.",
+      "lifetime": "Pair each successful acquisition with delete using the same module owner. The last delete unregisters and cleans up the media device, removes it from the shared list and frees it.",
+      "returns": "Allocation returns a media_device or ERR_PTR(-ENOMEM). Delete returns no value. Without Media Controller or USB support the allocation stub returns NULL and the delete stub is a no-op."
+    },
+    {
+      "id": "classes-uvc-control-header-layout",
+      "names": [
+        "UVC_HEADER_DESCRIPTOR",
+        "DECLARE_UVC_HEADER_DESCRIPTOR",
+        "UVC_DT_HEADER_SIZE"
+      ],
+      "role": "Name or declare the packed UVC VideoControl header type sized for n streaming interface numbers, or calculate its wire size.",
+      "context": "Use a compile-time count token for the type declaration or name. Initialize descriptor contents, including little-endian lengths and clock fields.",
+      "lifetime": "The caller owns descriptor objects. The macros generate only a type name, type definition or size expression.",
+      "returns": "UVC_HEADER_DESCRIPTOR yields the struct tag, DECLARE_UVC_HEADER_DESCRIPTOR emits the struct declaration, and UVC_DT_HEADER_SIZE evaluates to 12 + n bytes."
+    },
+    {
+      "id": "classes-uvc-terminal-processing-sizes",
+      "names": [
+        "UVC_DT_CAMERA_TERMINAL_SIZE",
+        "UVC_DT_PROCESSING_UNIT_SIZE"
+      ],
+      "role": "Calculate UVC Camera Terminal and Processing Unit descriptor sizes for n control bitmap bytes.",
+      "context": "Use the actual number of bitmap bytes in the chosen descriptor layout.",
+      "lifetime": "Both expressions operate on a count and allocate no storage.",
+      "returns": "UVC_DT_CAMERA_TERMINAL_SIZE evaluates to 15 + n bytes and UVC_DT_PROCESSING_UNIT_SIZE to 10 + n bytes."
+    },
+    {
+      "id": "classes-uvc-selector-unit-layout",
+      "names": [
+        "UVC_SELECTOR_UNIT_DESCRIPTOR",
+        "DECLARE_UVC_SELECTOR_UNIT_DESCRIPTOR",
+        "UVC_DT_SELECTOR_UNIT_SIZE"
+      ],
+      "role": "Name or declare a packed UVC Selector Unit containing n input source IDs and a trailing string index, or calculate its wire size.",
+      "context": "Use a compile-time count token for the declaration or name. Fill the source IDs, descriptor metadata and string index.",
+      "lifetime": "The caller supplies storage for any descriptor instances.",
+      "returns": "The name macro yields the struct tag, the DECLARE macro emits the struct declaration, and the SIZE macro evaluates to 6 + n bytes."
+    },
+    {
+      "id": "classes-uvc-extension-unit-layout",
+      "names": [
+        "UVC_EXTENSION_UNIT_DESCRIPTOR",
+        "DECLARE_UVC_EXTENSION_UNIT_DESCRIPTOR",
+        "UVC_DT_EXTENSION_UNIT_SIZE"
+      ],
+      "role": "Name or declare a packed UVC Extension Unit with p input source IDs, an extension GUID and n control bitmap bytes, or calculate its wire size.",
+      "context": "Use compile-time count tokens for the declaration or name. The descriptor carries a trailing string index after the control bitmap.",
+      "lifetime": "The macros create no runtime instances. The caller owns the descriptor storage.",
+      "returns": "The name macro yields the struct tag, the DECLARE macro emits the struct declaration, and the SIZE macro evaluates to 24 + p + n bytes."
+    },
+    {
+      "id": "classes-uvc-stream-header-layout",
+      "names": [
+        "UVC_INPUT_HEADER_DESCRIPTOR",
+        "DECLARE_UVC_INPUT_HEADER_DESCRIPTOR",
+        "UVC_DT_INPUT_HEADER_SIZE",
+        "UVC_OUTPUT_HEADER_DESCRIPTOR",
+        "DECLARE_UVC_OUTPUT_HEADER_DESCRIPTOR",
+        "UVC_DT_OUTPUT_HEADER_SIZE"
+      ],
+      "role": "Name or declare packed UVC VideoStreaming input or output headers with p supported formats and n control bytes per format, or calculate their wire sizes.",
+      "context": "Use compile-time count tokens for declarations and type names. Populate endpoint and terminal links, the little-endian total length and each format's control bytes.",
+      "lifetime": "The caller allocates and initializes descriptor storage. The macros allocate no runtime objects.",
+      "returns": "The header name macros yield struct tags and the DECLARE macros emit declarations. The input SIZE macro evaluates to 13 + n * p bytes and the output one to 9 + n * p bytes."
+    },
+    {
+      "id": "classes-uvc-frame-layouts",
+      "names": [
+        "UVC_FRAME_UNCOMPRESSED",
+        "DECLARE_UVC_FRAME_UNCOMPRESSED",
+        "UVC_DT_FRAME_UNCOMPRESSED_SIZE",
+        "UVC_FRAME_MJPEG",
+        "DECLARE_UVC_FRAME_MJPEG",
+        "UVC_DT_FRAME_MJPEG_SIZE",
+        "UVC_FRAME_FRAMEBASED",
+        "DECLARE_UVC_FRAME_FRAMEBASED",
+        "UVC_DT_FRAME_FRAMEBASED_SIZE"
+      ],
+      "role": "Name or declare packed descriptors for uncompressed, MJPEG and frame-based video frames with n interval entries, or calculate their wire sizes.",
+      "context": "Use compile-time count tokens for declarations and type names. Encode descriptor fields in USB wire order. The frame-based declaration has dwBytesPerLine and uses plain fixed-width integer types for its multibyte fields.",
+      "lifetime": "The caller allocates and initializes descriptor storage. The macros allocate no runtime objects.",
+      "returns": "Each name macro yields a struct tag and each DECLARE macro emits the corresponding packed declaration. All three SIZE macros evaluate to 26 + 4 * n bytes."
+    },
+    {
+      "id": "classes-uvc-entity-guids",
+      "names": [
+        "UVC_GUID_UVC_CAMERA",
+        "UVC_GUID_UVC_OUTPUT",
+        "UVC_GUID_UVC_MEDIA_TRANSPORT_INPUT",
+        "UVC_GUID_UVC_PROCESSING",
+        "UVC_GUID_UVC_SELECTOR",
+        "UVC_GUID_EXT_GPIO_CONTROLLER",
+        "UVC_GUID_CHROMEOS_XU",
+        "UVC_GUID_MSXU_1_5"
+      ],
+      "role": "Identify UVC camera, output and media transport input terminals, processing and selector units, or GPIO, ChromeOS and Microsoft extension entities.",
+      "context": "Use the 16-byte UVC GUID representation for identity and control matching. Compare descriptor GUIDs byte-for-byte when identifying an extension unit.",
+      "lifetime": "The macros initialize caller-owned or static byte arrays.",
+      "returns": "Each expands to a 16-byte initializer."
+    },
+    {
+      "id": "classes-uvc-yuv-guids",
+      "names": [
+        "UVC_GUID_FORMAT_YUY2",
+        "UVC_GUID_FORMAT_YUY2_ISIGHT",
+        "UVC_GUID_FORMAT_NV12",
+        "UVC_GUID_FORMAT_YV12",
+        "UVC_GUID_FORMAT_I420",
+        "UVC_GUID_FORMAT_UYVY",
+        "UVC_GUID_FORMAT_M420",
+        "UVC_GUID_FORMAT_P010"
+      ],
+      "role": "Identify packed, planar and semi-planar YUV formats in UVC streaming format descriptions.",
+      "context": "Use the GUID byte order of UVC descriptors. Map the GUID through uvc_format_by_guid when a V4L2 pixel format is needed.",
+      "lifetime": "The macros initialize caller-owned or static format identifier bytes.",
+      "returns": "Each expands to 16 bytes. The table maps standard and iSight YUY2 to YUYV, YV12 to YVU420, and I420 to YUV420."
+    },
+    {
+      "id": "classes-uvc-rgb-guids",
+      "names": [
+        "UVC_GUID_FORMAT_RGBP",
+        "UVC_GUID_FORMAT_D3DFMT_R5G6B5",
+        "UVC_GUID_FORMAT_BGR3",
+        "UVC_GUID_FORMAT_BGR4"
+      ],
+      "role": "Identify RGB565 and BGR formats in UVC streaming format descriptions.",
+      "context": "Use the complete GUID bytes, including the Windows-specific suffix where present.",
+      "lifetime": "The macros initialize caller-owned or static format identifier bytes.",
+      "returns": "Each expands to 16 bytes. The table maps RGBP and R5G6B5 to RGB565, BGR3 to BGR24 and BGR4 to XBGR32."
+    },
+    {
+      "id": "classes-uvc-bayer-guids",
+      "names": [
+        "UVC_GUID_FORMAT_BY8",
+        "UVC_GUID_FORMAT_BA81",
+        "UVC_GUID_FORMAT_GBRG",
+        "UVC_GUID_FORMAT_GRBG",
+        "UVC_GUID_FORMAT_RGGB",
+        "UVC_GUID_FORMAT_BG16",
+        "UVC_GUID_FORMAT_GB16",
+        "UVC_GUID_FORMAT_RG16",
+        "UVC_GUID_FORMAT_GR16",
+        "UVC_GUID_FORMAT_RW10"
+      ],
+      "role": "Identify Bayer sensor arrangements and packing in UVC streaming format descriptions.",
+      "context": "Use the full GUID to distinguish both pixel arrangement and bit width.",
+      "lifetime": "The macros initialize caller-owned or static format identifier bytes.",
+      "returns": "Each expands to 16 bytes. The table maps BY8 and BA81 to SBGGR8, RW10 to SRGGB10P and the other named patterns to the corresponding 8-bit or 16-bit V4L2 Bayer formats."
+    },
+    {
+      "id": "classes-uvc-luma-guids",
+      "names": [
+        "UVC_GUID_FORMAT_Y800",
+        "UVC_GUID_FORMAT_Y8",
+        "UVC_GUID_FORMAT_Y10",
+        "UVC_GUID_FORMAT_Y12",
+        "UVC_GUID_FORMAT_Y16",
+        "UVC_GUID_FORMAT_D3DFMT_L8",
+        "UVC_GUID_FORMAT_KSMEDIA_L8_IR"
+      ],
+      "role": "Identify grayscale or infrared luma formats in UVC streaming format descriptions.",
+      "context": "Use the full GUID in descriptor matching. Multiple byte patterns can map to the same V4L2 representation.",
+      "lifetime": "The macros initialize caller-owned or static format identifier bytes.",
+      "returns": "Each expands to 16 bytes. Y800, Y8, D3DFMT_L8 and KSMEDIA_L8_IR map to GREY. Y10, Y12 and Y16 map to the corresponding V4L2 luma formats."
+    },
+    {
+      "id": "classes-uvc-depth-stereo-guids",
+      "names": [
+        "UVC_GUID_FORMAT_Y8I",
+        "UVC_GUID_FORMAT_Y12I",
+        "UVC_GUID_FORMAT_Y16I",
+        "UVC_GUID_FORMAT_Z16",
+        "UVC_GUID_FORMAT_INVZ",
+        "UVC_GUID_FORMAT_INZI",
+        "UVC_GUID_FORMAT_INVI",
+        "UVC_GUID_FORMAT_CNF4"
+      ],
+      "role": "Identify interleaved luma, depth and confidence formats in UVC streaming format descriptions.",
+      "context": "Match the complete UVC GUID, including the vendor-specific tails of INVZ, INZI and INVI.",
+      "lifetime": "The macros initialize caller-owned or static format identifier bytes.",
+      "returns": "Each expands to 16 bytes. The table maps INVZ to Z16 and INVI to Y10. The other identifiers map to the V4L2 format of the same name."
+    },
+    {
+      "id": "classes-uvc-codec-guids",
+      "names": [
+        "UVC_GUID_FORMAT_MJPEG",
+        "UVC_GUID_FORMAT_H264",
+        "UVC_GUID_FORMAT_H265",
+        "UVC_GUID_FORMAT_HEVC"
+      ],
+      "role": "Identify compressed UVC video formats.",
+      "context": "Use the descriptor GUID bytes when recognizing codec-specific stream formats.",
+      "lifetime": "The macros initialize caller-owned or static format identifier bytes.",
+      "returns": "Each expands to 16 bytes. Both H265 and HEVC map to the V4L2 HEVC format. The MJPEG and H264 identifiers map to their corresponding V4L2 formats."
+    },
+    {
+      "id": "classes-uvc-format-lookup",
+      "names": [
+        "uvc_format_by_guid"
+      ],
+      "role": "Map a 16-byte UVC format GUID to a common UVC format record with a V4L2 FourCC.",
+      "context": "Pass a readable 16-byte GUID in descriptor byte order.",
+      "lifetime": "The result is a borrowed pointer into the owning module's static format table.",
+      "returns": "Returns the first full-byte match or NULL for an unknown GUID."
+    },
+    {
+      "id": "classes-dvb-usb-id-table",
+      "names": [
+        "DVB_USB_DEV",
+        "DVB_USB_DEV_VER"
+      ],
+      "role": "Initialize a position in a DVB USB device match table using the corresponding USB_VID and USB_PID tokens.",
+      "context": "Use inside a usb_device_id array initializer. The second macro argument is the product token and array index. DVB_USB_DEV_VER includes the bcdDevice low and high limits.",
+      "lifetime": "The driver owns the ID array and keeps it available while registered.",
+      "returns": "The macros yield a designated USB ID table initializer."
+    },
+    {
+      "id": "classes-dvb-usb-device",
+      "names": [
+        "dvb_usb_device_init",
+        "dvb_usb_device_exit"
+      ],
+      "role": "Initialize or tear down the original DVB USB framework's device binding, including cold firmware handling and warm device setup.",
+      "context": "Use from USB probe and disconnect in sleepable context. Supply the device properties, module owner and adapter numbering array.",
+      "lifetime": "A warm successful binding stores device state on the USB interface and can return it through du. Exit clears interface data and frees initialized framework resources. A successful cold download that expects reconnect can leave du and interface data NULL.",
+      "returns": "Init returns zero after warm initialization or successful cold download, -ENOMEM for allocation failure, -ENODEV for an unknown device, or a firmware or initialization error. Exit returns no value."
+    },
+    {
+      "id": "classes-dvb-usb-bulk",
+      "names": [
+        "dvb_usb_generic_rw",
+        "dvb_usb_generic_write"
+      ],
+      "role": "Send a request through the original DVB USB framework's generic bulk endpoint, optionally wait and receive a reply.",
+      "context": "Use sleepable context. The helper takes the USB mutex interruptibly. Supply the write payload and endpoint configuration, and provide both a read buffer and read length for a response. The response endpoint defaults to the request endpoint number.",
+      "lifetime": "Caller-owned buffers must stay valid and suitable for USB bulk transfers until return.",
+      "returns": "Both return zero on success, -EINVAL for absent device or write parameters or endpoint, -1 on short write, or a mutex or USB error. The read length is the requested capacity and the result reports status only."
+    },
+    {
+      "id": "classes-dvb-usbv2-binding",
+      "names": [
+        "dvb_usbv2_probe",
+        "dvb_usbv2_disconnect"
+      ],
+      "role": "Set up or tear down a DVB USB v2 binding, including device-specific callbacks, state identification and cold firmware loading.",
+      "context": "Use from USB probe and disconnect. The ID entry must provide dvb_usb_driver_info and match the configured interface number. Disconnect expects saved interface data.",
+      "lifetime": "Probe owns framework and private allocations. Successful probe publishes interface data even when loading firmware triggers a USB reconnect. Disconnect runs device and framework cleanup and frees the saved state.",
+      "returns": "Probe returns zero, -ENODEV for unmatched interface or missing driver data, -ENOMEM, or the device callback or setup failure. Disconnect returns no value."
+    },
+    {
+      "id": "classes-dvb-usbv2-pm",
+      "names": [
+        "dvb_usbv2_suspend",
+        "dvb_usbv2_resume",
+        "dvb_usbv2_reset_resume"
+      ],
+      "role": "Pause or restore active DVB USB v2 frontends, streaming URBs and remote polling. Reset-resume also invokes device initialization with power held on.",
+      "context": "Use from serialized USB PM callbacks for a bound interface in sleepable context.",
+      "lifetime": "The adapter streams and frontend resources remain owned by the framework while suspended.",
+      "returns": "Each returns the last applicable frontend suspend or resume result, or zero with no active frontend. The result reflects frontend status only. The wrappers discard streaming control, URB submission, power and reset initialization failures."
+    },
+    {
+      "id": "classes-dvb-usbv2-bulk",
+      "names": [
+        "dvb_usbv2_generic_rw",
+        "dvb_usbv2_generic_write",
+        "dvb_usbv2_generic_rw_locked",
+        "dvb_usbv2_generic_write_locked"
+      ],
+      "role": "Send a DVB USB v2 bulk control request and optionally receive an answer after the device's configured delay.",
+      "context": "Use sleepable context with both request and response endpoints configured. The two _locked forms expect caller serialization, normally the USB mutex. The other forms take it internally.",
+      "lifetime": "Keep caller buffers valid and USB-suitable until the synchronous transfers finish. Both write forms omit the response.",
+      "returns": "Returns zero on USB success, -EINVAL for empty write or missing endpoint settings, -EIO for a short write, or a USB transfer error. Successful reads return status without the actual byte count."
+    },
+    {
+      "id": "classes-dvb-usb-cypress-load",
+      "names": [
+        "usb_cypress_load_firmware"
+      ],
+      "role": "Upload Cypress AN2135, AN2235 or FX2 firmware in the original DVB USB record format by writing device RAM and restarting the CPU.",
+      "context": "Use sleepable context with the supported controller type as the table index and a valid firmware object. The routine logs a failed reset assertion and continues, and a partial upload can leave hardware mid-initialization.",
+      "lifetime": "The firmware object is borrowed. The helper allocates and releases a temporary record buffer.",
+      "returns": "Returns zero after writing records and restarting, -ENOMEM for the record buffer, or -EINVAL for malformed records, an incomplete write or a failed restart."
+    },
+    {
+      "id": "classes-dvb-usb-firmware-record",
+      "names": [
+        "dvb_usb_get_hexline"
+      ],
+      "role": "Decode one Cypress DVB firmware record from bytes and update the caller's offset.",
+      "context": "Supply a valid firmware buffer and nonnegative cursor and caller-owned hexline storage. Type 4 uses two data bytes for the upper address. This helper reads the checksum field for the caller without verifying it.",
+      "lifetime": "The result record copies its bytes and has no references to the firmware object.",
+      "returns": "Returns the new positive offset, zero at or beyond end of data, or -EINVAL when the record exceeds the buffer."
+    },
+    {
+      "id": "classes-dvb-nec-event",
+      "names": [
+        "dvb_usb_nec_rc_key_to_event"
+      ],
+      "role": "Decode a five-byte legacy DVB USB NEC status packet and map a valid key press through the device's key table.",
+      "context": "Provide a readable five-byte packet, initialized remote map and writable event and state outputs.",
+      "lifetime": "The helper borrows the table and packet and stores scalar results in caller memory.",
+      "returns": "Always returns zero. It defaults outputs to event zero and REMOTE_NO_KEY_PRESSED, uses REMOTE_KEY_REPEAT for a repeat, and fills the key code and pressed state for a checksum-valid matching key."
+    },
+    {
+      "id": "classes-af9005-remote-decode",
+      "names": [
+        "af9005_rc_decode"
+      ],
+      "role": "Decode AF9005 receiver pulse timings into a legacy remote event or recognized repeat.",
+      "context": "Pass the actual packet length and initialize the event and state outputs before calling. Repeat filtering uses the device's last event.",
+      "lifetime": "The helper borrows device and packet data and only updates the two output scalars when it recognizes an event.",
+      "returns": "Always returns zero. Unrecognized, invalid or ignored packets leave the caller's output values unchanged."
+    },
+    {
+      "id": "classes-dvb-legacy-remote-maps",
+      "names": [
+        "rc_map_af9005_table",
+        "rc_map_af9005_table_size",
+        "rc_map_dibusb_table"
+      ],
+      "role": "Provide device-specific legacy DVB USB remote scancode to input keycode mappings.",
+      "context": "Use with the matching AF9005 or DiBUSB legacy remote control properties.",
+      "lifetime": "The exporting modules own the table storage and AF9005 size variable.",
+      "returns": "The tables are arrays of rc_map_table entries. rc_map_af9005_table_size is initialized to that table's element count."
+    },
+    {
+      "id": "classes-dibusb-stream-control",
+      "names": [
+        "dibusb_streaming_ctrl",
+        "dibusb2_0_streaming_ctrl"
+      ],
+      "role": "Control the demodulator FIFO for a DiBUSB adapter. The USB 2.0 helper also issues bridge streaming commands.",
+      "context": "Use in sleepable DVB streaming callbacks with the first frontend configured. The FIFO callback is optional.",
+      "lifetime": "The adapter retains the frontend and operation table. The USB 2.0 helper frees its temporary command buffer before returning.",
+      "returns": "dibusb_streaming_ctrl returns zero or -ENODEV for a FIFO callback error. dibusb2_0_streaming_ctrl also returns -ENOMEM for its command buffer or propagates the USB request error."
+    },
+    {
+      "id": "classes-dibusb-pid-filter",
+      "names": [
+        "dibusb_pid_filter",
+        "dibusb_pid_filter_ctrl"
+      ],
+      "role": "Program an individual demodulator PID filter slot or toggle the demodulator PID parser.",
+      "context": "Call through the DVB adapter's serialized feed control path with its frontend configured. The hardware callbacks are optional.",
+      "lifetime": "Filtering state remains in the demodulator and adapter. The helpers retain no caller storage.",
+      "returns": "Both always return zero. The slot helper discards the callback result and the parser helper logs a negative result."
+    },
+    {
+      "id": "classes-dibusb-power-control",
+      "names": [
+        "dibusb_power_ctrl",
+        "dibusb2_0_power_ctrl"
+      ],
+      "role": "Send DiBUSB bridge power commands.",
+      "context": "Use sleepable context. The original helper writes wake or sleep and waits 10 ms after sending. The 2.0 helper sends only a wake request and succeeds immediately for an off request.",
+      "lifetime": "Both borrow the device and release their temporary USB command buffer before returning.",
+      "returns": "Returns the bulk write result or -ENOMEM for allocation failure. The 2.0 helper returns zero for power-off without a transfer."
+    },
+    {
+      "id": "classes-dibusb-i2c-algorithm",
+      "names": [
+        "dibusb_i2c_algo"
+      ],
+      "role": "Provide the I2C adapter algorithm forwarding messages to the DiBUSB bridge over USB bulk control.",
+      "context": "Set adapter data to the DVB USB device and use sleepable I2C context. The algorithm merges write followed by read and suppresses an EEPROM read without a preceding offset write.",
+      "lifetime": "The driver owns the registered I2C adapter and device state. The algorithm borrows messages and buffers for each call.",
+      "returns": "The functionality callback reports I2C_FUNC_I2C. master_xfer returns the number of loop entries processed, possibly fewer than requested after a USB error, or -EAGAIN after interrupted mutex acquisition."
+    },
+    {
+      "id": "classes-dibusb-eeprom-read",
+      "names": [
+        "dibusb_read_eeprom_byte"
+      ],
+      "role": "Read one byte from the DiBUSB EEPROM at the supplied offset.",
+      "context": "Use sleepable context with a working bridge and serialize with other I2C users when sharing the EEPROM.",
+      "lifetime": "The output scalar remains caller-owned and is overwritten after the I2C command even if it fails.",
+      "returns": "Returns zero on successful bulk exchange, -ENOMEM for allocation failure, or the negative transaction result."
+    },
+    {
+      "id": "classes-dibusb-remote-poll",
+      "names": [
+        "dibusb_rc_query"
+      ],
+      "role": "Poll the DiBUSB bridge for a legacy NEC remote event.",
+      "context": "Use in sleepable remote polling context with the DVB device and key table initialized.",
+      "lifetime": "The command buffer is temporary. The event and state outputs belong to the caller.",
+      "returns": "Returns zero and fills the legacy event and state on a successful exchange, or -ENOMEM or a negative USB exchange result before decode."
+    },
+    {
+      "id": "classes-dibusb-demod-attach",
+      "names": [
+        "dibusb_dib3000mc_frontend_attach"
+      ],
+      "role": "Attach the DiB3000MC-family DVB frontend by trying both supported demodulator addresses.",
+      "context": "Use from DVB adapter setup in sleepable context after I2C registration. The LiteOn model path also waits for device readiness.",
+      "lifetime": "Success sets the first frontend pointer and installs PID callbacks in adapter private state when it exists. Normal DVB teardown detaches the frontend.",
+      "returns": "Returns zero on attachment or -ENODEV if both attempts fail."
+    },
+    {
+      "id": "classes-dibusb-tuner-attach",
+      "names": [
+        "dibusb_dib3000mc_tuner_attach"
+      ],
+      "role": "Attach an MT2060 tuner with board-dependent IF calibration or use a Panasonic PLL fallback.",
+      "context": "Use in sleepable DVB setup with a DiB3000MC frontend and adapter private state. The tuner attaches through the demodulator's tuner I2C master.",
+      "lifetime": "The frontend owns tuner state. A successful MT2060 path also records its presence and updates the demodulator configuration.",
+      "returns": "Returns zero when a tuner attaches or -ENOMEM if attachment attempts fail."
+    },
+    {
+      "id": "classes-mxl111sf-demod-attach",
+      "names": [
+        "mxl111sf_demod_attach"
+      ],
+      "role": "Allocate an MxL111SF DVB-T demodulator frontend and install its operations.",
+      "context": "Use from sleepable adapter setup with live device state and a persistent demodulator configuration.",
+      "lifetime": "The frontend's release callback frees the private allocation. Device state and configuration are borrowed.",
+      "returns": "Returns the new frontend or NULL on allocation failure. The disabled CONFIG_DVB_USB_MXL111SF stub logs and returns NULL."
+    },
+    {
+      "id": "classes-mxl111sf-tuner-attach",
+      "names": [
+        "mxl111sf_tuner_attach"
+      ],
+      "role": "Install the MxL111SF tuner operations and private state into an existing frontend.",
+      "context": "Use from sleepable frontend setup with live bridge state and a persistent tuner configuration.",
+      "lifetime": "The tuner release callback frees its state. The bridge state and tuner configuration are borrowed.",
+      "returns": "Returns the original frontend on success or NULL on allocation failure. The disabled CONFIG_DVB_USB_MXL111SF stub logs and returns NULL."
+    },
+    {
+      "id": "classes-ttusbdec-frontend-attach",
+      "names": [
+        "ttusbdecfe_dvbs_attach",
+        "ttusbdecfe_dvbt_attach"
+      ],
+      "role": "Allocate a TechnoTrend DEC frontend for DVB-S or DVB-T and install its standard-specific callbacks.",
+      "context": "Use in sleepable context with a persistent frontend configuration including the bridge command callback.",
+      "lifetime": "The frontend holds the configuration by pointer and its release callback frees the private allocation.",
+      "returns": "Each returns the new frontend or NULL on allocation failure."
+    },
+    {
+      "id": "classes-gspca-probe",
+      "names": [
+        "gspca_dev_probe",
+        "gspca_dev_probe2",
+        "gspca_disconnect"
+      ],
+      "role": "Bind a GSPCA subdriver to USB, initialize V4L2 video and optional input support, or disconnect it.",
+      "context": "Use in sleepable USB callbacks with a valid subdriver operations table. gspca_dev_probe requires one configuration and interface zero on multi-interface cameras. gspca_dev_probe2 allows subdrivers to apply their own checks.",
+      "lifetime": "The core allocates device state sized for the subdriver, borrows its descriptor and stores state on the interface. Disconnect stops URBs, invalidates the vb2 queue and releases the V4L2 reference so destruction can wait for the last close.",
+      "returns": "Probe returns zero or a negative setup error, including -ENODEV for the wrapper's failed USB descriptor checks. Disconnect returns no value."
+    },
+    {
+      "id": "classes-gspca-pm",
+      "names": [
+        "gspca_suspend",
+        "gspca_resume"
+      ],
+      "role": "Stop GSPCA input and video transfers for suspend and restore the active streaming or input path on resume.",
+      "context": "Use from USB PM callbacks when CONFIG_PM is enabled. The helpers use the USB mutex around active capture and subdriver initialization work.",
+      "lifetime": "The device and capture queue remain live across sleep. Suspend destroys running transfer URBs and resume can allocate new ones.",
+      "returns": "Suspend always returns zero. Resume returns the streaming transfer initialization result for an active capture or zero for the idle input path."
+    },
+    {
+      "id": "classes-gspca-frame",
+      "names": [
+        "gspca_frame_add"
+      ],
+      "role": "Append payload to a GSPCA capture frame using FIRST_PACKET, INTER_PACKET and LAST_PACKET, or mark a frame with DISCARD_PACKET.",
+      "context": "Designed for subdriver interrupt-level packet callbacks. Keep packet assembly ordered and start each frame with FIRST_PACKET.",
+      "lifetime": "Payload bytes are copied into the current queued vb2 buffer. LAST_PACKET completes that buffer and releases it to the queue consumer.",
+      "returns": "Returns no value. A missing capture buffer or overflow can discard the frame."
+    },
+    {
+      "id": "classes-gspca-autogain",
+      "names": [
+        "gspca_expo_autogain",
+        "gspca_coarse_grained_expo_autogain"
+      ],
+      "role": "Adjust GSPCA gain and exposure from measured and target luminance. The knee-based helper uses the supplied gain and exposure thresholds. The coarse helper favors gain adjustments and waits for repeated out-of-band readings before changing exposure.",
+      "context": "Use a sleepable path with initialized V4L2 gain, exposure and autogain controls and a positive deadzone.",
+      "lifetime": "Both operate on controls owned by the device. The coarse helper also keeps its history counters there.",
+      "returns": "Returns 1 if a changed control value was requested, otherwise zero, including when autogain is disabled. V4L2 control write errors are not propagated."
+    },
+    {
+      "id": "classes-gspca-debug-mask",
+      "names": [
+        "gspca_debug"
+      ],
+      "role": "Expose the GSPCA module-wide diagnostic category mask.",
+      "context": "Subdrivers use the gspca debugging macros to test categories. The module exposes the mask as the debug parameter.",
+      "lifetime": "The mask has module lifetime and is shared across devices.",
+      "returns": "The exported object is an int whose bits select logging categories."
+    },
+    {
+      "id": "classes-cx231xx-extension-registration",
+      "names": [
+        "cx231xx_register_extension",
+        "cx231xx_unregister_extension"
+      ],
+      "role": "Register Conexant CX231xx extension operations for present and future devices, or detach them from all present devices and delist them.",
+      "context": "Use sleepable context. Registration and unregistration invoke init or fini respectively while holding the global device list mutex. Supply both callbacks.",
+      "lifetime": "The extension module owns the operation table and keeps it valid until unregister completes. Initialization callbacks manage their per-device state.",
+      "returns": "Register returns zero and ignores callback results. Unregister returns no value."
+    },
+    {
+      "id": "classes-cx231xx-device-setup",
+      "names": [
+        "cx231xx_dev_init",
+        "cx231xx_dev_uninit"
+      ],
+      "role": "Initialize the CX231xx I2C buses, their mux and board-specific analog hardware, or unregister its I2C infrastructure.",
+      "context": "Use sleepable adapter bring-up or teardown with the board profile and USB state initialized.",
+      "lifetime": "The device owns registered buses and mux adapters. Initialization can return after a partial setup. The caller's teardown must follow the actual resources registered.",
+      "returns": "Init returns zero or an I2C registration or hardware setup error. It ignores final alternate-setting errors. Uninit returns no value."
+    },
+    {
+      "id": "classes-cx231xx-i2c-adapter",
+      "names": [
+        "cx231xx_get_i2c_adap"
+      ],
+      "role": "Locate a CX231xx internal hardware I2C adapter or mux child by port selector.",
+      "context": "Pass I2C_0, I2C_1, I2C_2, I2C_1_MUX_1 or I2C_1_MUX_3 after the corresponding adapter is registered.",
+      "lifetime": "The adapter is borrowed without acquiring a reference. Its lifetime is the device's I2C registration.",
+      "returns": "Returns the embedded or muxed adapter pointer. An invalid selector invokes BUG()."
+    },
+    {
+      "id": "classes-cx231xx-vendor-i2c",
+      "names": [
+        "cx231xx_send_usb_command"
+      ],
+      "role": "Translate an I2C request on a CX231xx bus into a synchronous bridge vendor control transfer.",
+      "context": "Use sleepable context with a live I2C bus, valid direction and zero to two subaddress bytes. Provide writable data for a read and serialize logical multi-transfer operations at the bus level.",
+      "lifetime": "The helper uses the bridge's mutex-protected control buffer and borrows the request and data through the call.",
+      "returns": "Returns the control transfer result, -ENODEV after disconnect, or -EINVAL when the payload exceeds control-buffer capacity. On commands split into chunks it returns the last chunk's result."
+    },
+    {
+      "id": "classes-cx231xx-vendor-gpio",
+      "names": [
+        "cx231xx_send_gpio_cmd"
+      ],
+      "role": "Read or write CX231xx GPIO or GPIO-enable state through a vendor control request with a 32-bit mask.",
+      "context": "Use sleepable context. Pass request zero for GPIO data or nonzero for GPIO-enable state, and direction zero to write or nonzero to read.",
+      "lifetime": "The caller supplies the data buffer, which is borrowed during the synchronous transfer. A read clears the destination before sending.",
+      "returns": "Returns the USB control-transfer result or a negative error, including -ENODEV after disconnect and -EINVAL for a payload above control-buffer capacity."
+    },
+    {
+      "id": "classes-cx231xx-i2c-mux-select",
+      "names": [
+        "cx231xx_enable_i2c_port_3"
+      ],
+      "role": "Select port 3 or the alternate internal route on the CX231xx I2C mux via the power-control register.",
+      "context": "Use sleepable context with external serialization for any dependent mux or I2C transaction.",
+      "lifetime": "The device caches the selected port after a successful write.",
+      "returns": "Returns zero if the register already selects the requested port, otherwise the register write result, or a negative register read or write error."
+    },
+    {
+      "id": "classes-cx231xx-alternate-setting",
+      "names": [
+        "cx231xx_set_alt_setting"
+      ],
+      "role": "Select a USB interface alternate setting for a CX231xx media function and update cached packet size where available.",
+      "context": "Use sleepable context with a recognized logical media interface and a valid alternate index for its packet-size table. Stop the affected URBs before an alternate setting change.",
+      "lifetime": "The helper updates the bridge state before the USB request. Callers handle the device state after an error.",
+      "returns": "Returns zero on success or on skipped changes such as the no-alt VANC case, -1 for a zero-packet-size alternate rejected by the board workaround, or a usb_set_interface error."
+    },
+    {
+      "id": "classes-cx231xx-mode",
+      "names": [
+        "cx231xx_set_mode"
+      ],
+      "role": "Set CX231xx suspend, digital or analog mode and apply the board's AGC or power routing.",
+      "context": "Use sleepable context and pass through CX231XX_SUSPEND when changing between active modes.",
+      "lifetime": "The function updates the device mode before programming hardware. A hardware failure can leave the new value cached.",
+      "returns": "Returns zero for a successful or unchanged mode, -EINVAL for a direct active-to-active transition, or the board-specific configuration error."
+    },
+    {
+      "id": "classes-cx231xx-demod-reset",
+      "names": [
+        "cx231xx_demod_reset"
+      ],
+      "role": "Pulse the CX231xx demodulator through timed power-control register writes.",
+      "context": "Use in sleepable context with the bridge active. Each reset stage delays in process context.",
+      "lifetime": "The operation changes device registers and retains no caller data.",
+      "returns": "Returns the final register read result converted through an unsigned byte. Errors from intermediate steps are overwritten and final errors wrap into an unsigned byte."
+    },
+    {
+      "id": "classes-cx231xx-tuner-callback",
+      "names": [
+        "cx231xx_tuner_callback"
+      ],
+      "role": "Perform CX231xx board-specific tuner actions for XC5000 reset or TDA18271 AGC selection.",
+      "context": "Use in sleepable tuner callbacks and pass the CX231xx device as callback data. XC5000 reset requires the board GPIO definition.",
+      "lifetime": "The device owns its tuner type and board GPIO data for the duration of the callback.",
+      "returns": "Returns zero for XC5000 reset, ignored commands or unaffected boards, -EINVAL for an unknown TDA18271 command, or the selected board's AGC helper result. GPIO reset step results are discarded."
+    },
+    {
+      "id": "classes-cx231xx-bt656-output",
+      "names": [
+        "cx231xx_enable656",
+        "cx231xx_disable656"
+      ],
+      "role": "Enable or disable the BT.656 video output on the CX231xx TS1 data and clock pins.",
+      "context": "Use sleepable context with the bridge video block active and GPIO or pin routing serialized against competing users.",
+      "lifetime": "The operations update device registers and retain no caller storage.",
+      "returns": "Both return no value and discard register operation status."
+    },
+    {
+      "id": "classes-cx231xx-firmware-status",
+      "names": [
+        "is_fw_load"
+      ],
+      "role": "Read the CX231xx decoder firmware download address-low register through the video block.",
+      "context": "Use sleepable context with the bridge active.",
+      "lifetime": "The device is borrowed for the underlying register read.",
+      "returns": "Returns the register byte as an integer or a negative I2C error."
+    },
+    {
+      "id": "classes-cx231xx-unmute-audio",
+      "names": [
+        "cx231xx_unmute_audio"
+      ],
+      "role": "Write the CX231xx decoder's path-one audio volume register with its unmuted setting.",
+      "context": "Use sleepable context with the bridge's audio and video control block available.",
+      "lifetime": "The operation updates a register without retaining caller state.",
+      "returns": "Returns the underlying decoder I2C write result."
+    },
+    {
+      "id": "classes-cx231xx-capture-gate",
+      "names": [
+        "cx231xx_capture_start"
+      ],
+      "role": "Program stream transfer mode when starting and enable or disable the matching CX231xx capture endpoint bits.",
+      "context": "Use sleepable context with a board configuration and a supported Raw_Video, Audio, Vbi, Sliced_cc, TS1 or TS2 media type. An unrecognized media type or absent board configuration leaves the default all-bits endpoint mask.",
+      "lifetime": "The helper changes the bridge's capture state without allocating or freeing URBs.",
+      "returns": "Returns the stream-mode setup error or the endpoint register result."
+    },
+    {
+      "id": "classes-cx231xx-video-urbs",
+      "names": [
+        "cx231xx_init_isoc",
+        "cx231xx_uninit_isoc",
+        "cx231xx_init_bulk",
+        "cx231xx_uninit_bulk"
+      ],
+      "role": "Set up and submit isochronous or bulk video URBs for CX231xx raw video or TS1 mode, or stop and free the matching transport resources.",
+      "context": "Use sleepable streaming setup and teardown with the matching alternate setting and positive geometry. Keep the copy callback callable from completion under the video spinlock without sleeping. Quiesce URBs before freeing their buffers.",
+      "lifetime": "The bridge owns URB arrays and coherent buffers after allocation. The matching uninit kills URBs in normal sleepable use and stops capture. Error paths for early array allocation can leave partially initialized bookkeeping.",
+      "returns": "Init returns zero after submission, -ENOMEM, or a submission error. Bulk init can also return an endpoint clear-halt error. Both init paths discard capture-start status. Uninit returns no value."
+    },
+    {
+      "id": "classes-cx231xx-vbi-urbs",
+      "names": [
+        "cx231xx_init_vbi_isoc",
+        "cx231xx_uninit_vbi_isoc"
+      ],
+      "role": "Allocate, submit or release CX231xx VBI capture using bulk URBs and ordinary kernel buffers.",
+      "context": "Use sleepable context with the VBI endpoint configured and serialize streaming operations. The copy callback runs from USB completion.",
+      "lifetime": "VBI mode owns its URB and buffer arrays while active. Uninit kills outstanding URBs in normal sleepable use, frees the arrays and stops VBI capture.",
+      "returns": "Init returns zero if allocation and submission succeed, -ENOMEM or the URB submission error. It discards the clear-halt and capture-start results. Uninit returns no value."
+    },
+    {
+      "id": "classes-em28xx-board-table",
+      "names": [
+        "em28xx_boards"
+      ],
+      "role": "Supply the em28xx board profiles indexed by model number.",
+      "context": "Use a valid em28xx model index. A profile contains the board's inputs, GPIO sequences, tuner settings and device capabilities.",
+      "lifetime": "The array is immutable module storage. A device may copy a profile into its mutable board state.",
+      "returns": "The exported value is an array of const em28xx_board entries."
+    },
+    {
+      "id": "classes-em28xx-final-release",
+      "names": [
+        "em28xx_free_device"
+      ],
+      "role": "Release an em28xx device at its final kref.",
+      "context": "Use as the kref_put callback after the core and extensions release their holds. Use a sleepable path because the callback can run device resource teardown.",
+      "lifetime": "The callback releases resources if the device remains connected, frees the primary TS alternate-setting packet-size cache and frees the enclosing state.",
+      "returns": "Returns no value."
+    },
+    {
+      "id": "classes-em28xx-extension-registration",
+      "names": [
+        "em28xx_register_extension",
+        "em28xx_unregister_extension"
+      ],
+      "role": "Add or remove an em28xx extension and replay its initialization or cleanup for present devices and any secondary TS companion.",
+      "context": "Use sleepable context. Callbacks run under the global device-list mutex, with init visiting the primary before its companion and fini visiting the companion first.",
+      "lifetime": "The caller keeps the operation table and callbacks live through unregister. Extensions manage references and state they acquire per device.",
+      "returns": "Register always returns zero and discards init callback results. Unregister returns no value."
+    },
+    {
+      "id": "classes-em28xx-read-register",
+      "names": [
+        "em28xx_read_reg"
+      ],
+      "role": "Read one byte from an em28xx bridge vendor register.",
+      "context": "Use sleepable context with a live device. The USB request uses the driver's shared control buffer under its mutex.",
+      "lifetime": "The device and control buffer remain owned by the driver.",
+      "returns": "Returns the unsigned register byte or a translated negative USB error, including -ENODEV after disconnect."
+    },
+    {
+      "id": "classes-em28xx-write-registers",
+      "names": [
+        "em28xx_write_reg",
+        "em28xx_write_regs"
+      ],
+      "role": "Write one byte or multiple bytes to em28xx bridge registers through the vendor control endpoint.",
+      "context": "Use sleepable context with a live device. For the buffer form pass at least one byte and at most the driver control buffer capacity.",
+      "lifetime": "The bridge copies the payload into its control buffer during the call and retains no caller memory.",
+      "returns": "Returns the USB byte count on success, -EINVAL for an invalid length, -ENODEV after disconnect, or a translated negative USB error."
+    },
+    {
+      "id": "classes-em28xx-register-mask",
+      "names": [
+        "em28xx_write_reg_bits",
+        "em28xx_toggle_reg_bits"
+      ],
+      "role": "Replace or invert selected bits of an em28xx bridge register, preserving bits outside the mask.",
+      "context": "Use sleepable context. Serialize competing updates to the same register across the separate read and write transfers.",
+      "lifetime": "The caller retains the device and owns any higher-level locking state.",
+      "returns": "Returns the write byte count or a negative register read or write error."
+    },
+    {
+      "id": "classes-em28xx-ac97-registers",
+      "names": [
+        "em28xx_read_ac97",
+        "em28xx_write_ac97"
+      ],
+      "role": "Read or write a 16-bit codec register through the em28xx AC97 bridge.",
+      "context": "Use sleepable context with AC97 available. These multi-register operations poll the command busy bit and require serialization when concurrent users might access the codec.",
+      "lifetime": "The codec access goes through device-owned control storage. Data words are converted between CPU and little-endian order.",
+      "returns": "Read returns the unsigned 16-bit value and write returns zero on success. Both can return -EBUSY for a readiness timeout or a negative register access error."
+    },
+    {
+      "id": "classes-em28xx-audio-apply",
+      "names": [
+        "em28xx_audio_analog_set"
+      ],
+      "role": "Apply the em28xx device's selected audio input, volume, mute and output routing, or run the input GPIO sequence for a board without internal audio.",
+      "context": "Use sleepable context with device and board state initialized. Serialize audio routing and AC97 register sequences against competing updates.",
+      "lifetime": "The caller owns the device state supplying the configuration. The operation changes hardware registers.",
+      "returns": "Returns the GPIO sequence result for no internal audio or the resulting clock, source or output-programming status. The sequence logs or discards some AC97 errors and later writes can overwrite the returned status."
+    },
+    {
+      "id": "classes-em28xx-audio-detect",
+      "names": [
+        "em28xx_audio_setup"
+      ],
+      "role": "Detect the bridge's internal audio mode and optional AC97 codec, and apply the board's analog audio configuration.",
+      "context": "Use in sleepable device initialization. Digital-only chips or chips whose configuration has no vendor audio take the no-audio path.",
+      "lifetime": "The helper updates the device's internal, USB and codec audio capability fields. It keeps no new external resource.",
+      "returns": "Returns zero for the no-audio paths, otherwise the analog configuration result. Certain identification errors trigger conservative fallback settings."
+    },
+    {
+      "id": "classes-em28xx-led-lookup",
+      "names": [
+        "em28xx_find_led"
+      ],
+      "role": "Look up the board LED descriptor for a requested role.",
+      "context": "Pass a live em28xx device with its board profile selected. The scan stops at a role outside the valid range.",
+      "lifetime": "The LED descriptor is borrowed from the selected board profile.",
+      "returns": "Returns the first matching LED descriptor or NULL."
+    },
+    {
+      "id": "classes-em28xx-gpio-mode",
+      "names": [
+        "em28xx_gpio_set",
+        "em28xx_set_mode"
+      ],
+      "role": "Execute a board-specific GPIO register sequence or select analog, digital or suspend mode and apply its designated sequence.",
+      "context": "Use sleepable context. GPIO sequences end at the first negative sleep field, may contain delay-only entries and require serialized read-modify-write access.",
+      "lifetime": "The table is borrowed during the operation. set_mode stores the requested mode before applying its GPIO sequence.",
+      "returns": "gpio_set returns zero when no sequence is supplied, otherwise its last masked-write result or a negative error. set_mode returns zero if unchanged, otherwise the selected sequence result."
+    },
+    {
+      "id": "classes-em28xx-decoder-input",
+      "names": [
+        "em2828X_decoder_vmux"
+      ],
+      "role": "Program EM2828X video decoder registers for the chosen television, composite or S-Video input.",
+      "context": "Use sleepable context with the decoder available and the input selection serialized with streaming setup.",
+      "lifetime": "The helper borrows the bridge device and changes its registers.",
+      "returns": "Returns no value. Individual register write results are discarded."
+    },
+    {
+      "id": "classes-em28xx-camera-init",
+      "names": [
+        "em28xx_init_camera"
+      ],
+      "role": "Initialize the em28xx camera's selected sensor, V4L2 image dimensions and input format, and create an I2C subdevice where required.",
+      "context": "Use sleepable setup context with sensor identification, the V4L2 device and the default I2C adapter already established.",
+      "lifetime": "Sensor and bridge settings are stored in device or V4L2 state. Any created I2C/V4L2 subdevice is cleaned up through the normal device teardown.",
+      "returns": "Returns zero for a supported sensor path, -ENODEV when required subdevice creation fails, or -EINVAL for a missing or unknown sensor. Some sensor programming results are discarded."
+    },
+    {
+      "id": "classes-em28xx-tuner-reset",
+      "names": [
+        "em28xx_tuner_callback"
+      ],
+      "role": "Run the selected em28xx board's reset GPIO sequence for XC2028 or XC5000 tuner commands.",
+      "context": "Use in sleepable tuner callback context with the em28xx I2C bus as the callback argument.",
+      "lifetime": "The callback borrows the bus, device and board sequence.",
+      "returns": "Returns zero for unhandled tuner or command combinations and the GPIO sequence result for a supported reset."
+    },
+    {
+      "id": "classes-em28xx-xc3028-config",
+      "names": [
+        "em28xx_setup_xc3028"
+      ],
+      "role": "Fill XC3028 tuner control settings for the em28xx model, including its firmware name, maximum transfer length, demodulator option and MTS setting.",
+      "context": "Supply writable xc2028_ctrl storage and an em28xx device with a valid model index.",
+      "lifetime": "The function zeroes and fills caller storage and sets the firmware name to a static string.",
+      "returns": "Returns no value."
+    },
+    {
+      "id": "classes-em28xx-allocate-urbs",
+      "names": [
+        "em28xx_alloc_urbs"
+      ],
+      "role": "Allocate em28xx bulk or isochronous capture URBs for the chosen analog or digital mode.",
+      "context": "Use sleepable context with a configured endpoint and valid buffer geometry. Existing buffers for the selected mode are torn down first.",
+      "lifetime": "The selected mode holds the URB array and transfer buffers. Allocated URBs carry URB_FREE_BUFFER and normal teardown uses em28xx_uninit_usb_xfer.",
+      "returns": "Returns zero, -EINVAL for unsupported mode or missing endpoint, or -ENOMEM for allocation failure."
+    },
+    {
+      "id": "classes-em28xx-start-transfer",
+      "names": [
+        "em28xx_init_usb_xfer"
+      ],
+      "role": "Set the capture copy callback, prepare em28xx URBs and start USB streaming.",
+      "context": "Use sleepable context with the target altsetting selected. Digital mode expects preallocated URBs. Analog mode allocates them here. The copy callback runs in URB completion under the device spinlock.",
+      "lifetime": "The selected mode owns the transfer resources. Failure during halt clearing or submission tears down that mode's transfer buffers.",
+      "returns": "Returns zero after submission, an allocation error, a clear-halt error or a USB submission error. Capture-start status is ignored."
+    },
+    {
+      "id": "classes-em28xx-stop-transfer",
+      "names": [
+        "em28xx_stop_urbs",
+        "em28xx_uninit_usb_xfer"
+      ],
+      "role": "Stop digital capture URBs while retaining buffers, or stop and free the transfer resources for a selected mode.",
+      "context": "Use sleepable, serialized capture teardown with USB resources live. The normal path kills URBs synchronously before resource release. The IRQ-disabled branch uses asynchronous unlink with no completion barrier.",
+      "lifetime": "em28xx_stop_urbs leaves all digital allocations available. em28xx_uninit_usb_xfer drops URB references for the selected mode and frees their arrays, with payload buffers owned by the URBs.",
+      "returns": "Both return no value and discard capture-stop status."
+    },
+    {
+      "id": "classes-go7007-allocate",
+      "names": [
+        "go7007_alloc"
+      ],
+      "role": "Allocate a GO7007 encoder instance and initialize its synchronization, board defaults and initial MJPEG format.",
+      "context": "Use sleepable hardware probe context with a persistent board profile and parent device.",
+      "lifetime": "The new encoder state belongs to the caller during initial bring-up and retains the supplied board and device pointers. Registered encoders are destroyed by the V4L2 release callback.",
+      "returns": "Returns an initialized go7007 pointer or NULL on allocation failure."
+    },
+    {
+      "id": "classes-go7007-board-update",
+      "names": [
+        "go7007_update_board"
+      ],
+      "role": "Update GO7007 sensor geometry, video standard, frame rate and encoder offsets from the current board profile.",
+      "context": "Use during board selection with a valid profile and serialized encoder state. TV sensor profiles initialize NTSC defaults.",
+      "lifetime": "The function borrows the board profile and stores scalar settings in the encoder state.",
+      "returns": "Returns no value."
+    },
+    {
+      "id": "classes-go7007-interrupt-read",
+      "names": [
+        "go7007_read_interrupt",
+        "go7007_read_addr"
+      ],
+      "role": "Wait for the GO7007 transport's interrupt reply or request an encoder address and await its matching reply.",
+      "context": "Use sleepable context holding hw_lock. go7007_read_interrupt can wait up to five seconds and go7007_read_addr retries interrupt reads up to 100 times.",
+      "lifetime": "The encoder owns its interrupt wait state. Successful reads copy the reply to caller outputs.",
+      "returns": "go7007_read_interrupt returns zero with the value's low bit cleared and the data filled, or -1 when a reply never arrives. go7007_read_addr returns zero for the expected reply or -EIO if the request or matching reply fails."
+    },
+    {
+      "id": "classes-go7007-boot",
+      "names": [
+        "go7007_boot_encoder"
+      ],
+      "role": "Load and start the GO7007 boot firmware and optionally initialize the onboard I2C adapter.",
+      "context": "Use in sleepable hardware setup without hw_lock held. The function takes that mutex during firmware load.",
+      "lifetime": "The firmware subsystem object is released after it is copied. A successful firmware copy can remain cached by the encoder until destruction. Success can also leave the onboard I2C adapter registered.",
+      "returns": "Returns zero on success or -1 for a boot firmware, interrupt handshake or I2C setup failure."
+    },
+    {
+      "id": "classes-go7007-register",
+      "names": [
+        "go7007_register_encoder"
+      ],
+      "role": "Finalize the booted GO7007 board and register its V4L2 encoder, onboard I2C devices and optional ALSA audio capture.",
+      "context": "Use sleepable probe context after boot and board selection. Call without hw_lock held and pass the number of I2C devices in the board table.",
+      "lifetime": "Registration installs a V4L2 release callback for hardware and encoder state. An error after partial registration requires the driver's corresponding lifetime cleanup.",
+      "returns": "Returns zero or an error from V4L2 setup, board hardware initialization or I2C adapter initialization. The function discards optional ALSA initialization and individual I2C client attachment errors."
+    },
+    {
+      "id": "classes-go7007-video-stream",
+      "names": [
+        "go7007_parse_video_stream"
+      ],
+      "role": "Find video frame boundaries in incoming GO7007 encoded bytes and add data to the active capture buffer.",
+      "context": "Use in the streaming receive path, including USB completion context, with initialized and serialized parser and capture state. Preserve parser state between received chunks.",
+      "lifetime": "The input chunk is borrowed during the call. Frame data is written into device-owned queued buffers and completed through vb2.",
+      "returns": "Returns no value. Oversized frames are discarded."
+    },
+    {
+      "id": "classes-go7007-audio-capture",
+      "names": [
+        "go7007_snd_init",
+        "go7007_snd_remove"
+      ],
+      "role": "Register the GO7007 ALSA capture card and PCM device or disconnect them.",
+      "context": "Use sleepable device lifecycle context. Call removal only with initialized sound context.",
+      "lifetime": "Initialization stores the card context and takes a V4L2 reference. Remove disconnects the ALSA card, schedules its free once closed and drops the V4L2 reference.",
+      "returns": "Init returns zero, -ENODEV if card slots are exhausted, -ENOENT for a disabled slot, -ENOMEM, or an ALSA setup error. Remove returns zero."
+    }
+  ]
+}

@@ -20,4 +20,10 @@ bool wait_for_usb_disk(const char *controller, const char *route,
 
 int open_usb_disk(const char *node, int mode);
 
+bool check_usb_sleep(void);
+bool check_usb_hid(const char *root);
+bool check_usb_channel(const char *root);
+bool check_usb_network(const char *root);
+bool check_usb_bulk(const char *root);
+
 #endif

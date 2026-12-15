@@ -55,7 +55,9 @@ def exprSlots : CExpr → List Nat
   | .choose test a b => exprSlots test ++ exprSlots a ++ exprSlots b
 
 def stmtSlots : CStmt → List Nat
-  | .skip | .returnErr _ => []
+  | .dmaPublish e => exprSlots e
+  | .dmaConsume slot => [slot]
+  | .dmaComplete | .skip | .returnErr _ => []
   | .seq a b => stmtSlots a ++ stmtSlots b
   | .set slot e | .readl slot e => slot :: exprSlots e
   | .writel a b => exprSlots a ++ exprSlots b
@@ -73,6 +75,17 @@ def printStmt (indent : String) : CStmt → String
   | .skip => ""
   | .seq a b => printStmt indent a ++ printStmt indent b
   | .set slot v => cLine indent (varName slot ++ " = " ++ printExpr v ++ ";")
+  | .dmaPublish value =>
+    cLine indent "if (d->owner != SLOT_CPU)" ++ cLine (indent ++ tab) "return -EAGAIN;" ++
+    cLine indent ("WRITE_ONCE(*d->word, " ++ printExpr value ++ ");") ++
+    cLine indent "dma_wmb();" ++ cLine indent "d->owner = SLOT_DEVICE;"
+  | .dmaComplete =>
+    cLine indent "if (d->owner != SLOT_DEVICE)" ++ cLine (indent ++ tab) "return -EAGAIN;" ++
+    cLine indent "d->owner = SLOT_DONE;"
+  | .dmaConsume slot =>
+    cLine indent "if (d->owner != SLOT_DONE)" ++ cLine (indent ++ tab) "return -EAGAIN;" ++
+    cLine indent "dma_rmb();" ++ cLine indent (varName slot ++ " = READ_ONCE(*d->word);") ++
+    cLine indent "d->owner = SLOT_CPU;"
   | .readl slot offset =>
     cLine indent (varName slot ++ " = readl(d->base + " ++ printExpr offset ++ ");")
   | .writel offset v =>

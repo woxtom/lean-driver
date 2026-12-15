@@ -102,6 +102,10 @@ inductive Stmt where
   | skip
   | seq (first next : Stmt)
   | assign (slot : Nat) (value : Expr)
+  /-- One coherent u32 slot. Completion requires a device-specific retirement check. -/
+  | dmaPublish (value : Expr)
+  | dmaComplete
+  | dmaConsume (slot : Nat)
   | load (slot : Nat) (offset : Expr)
   | store (offset value : Expr)
   | ite (condition : Expr) (yes no : Stmt)

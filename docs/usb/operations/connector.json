@@ -1,0 +1,2604 @@
+{
+  "schema_version": 1,
+  "linux_version": "7.1.8",
+  "groups": [
+    {
+      "id": "connector-pdo-type",
+      "names": [
+        "PDO_TYPE",
+        "PDO_APDO_TYPE",
+        "pdo_type",
+        "pdo_apdo_type"
+      ],
+      "role": "Pack or extract the Power Data Object type and augmented PDO subtype.",
+      "context": "Use a CPU-endian object or a type constant. Read the subtype only for an augmented PDO.",
+      "lifetime": "These are scalar helpers with no allocation.",
+      "returns": "The uppercase forms shift a type value into position without masking it. The lowercase forms extract and mask the corresponding type field."
+    },
+    {
+      "id": "connector-pdo-fixed",
+      "names": [
+        "PDO_FIXED",
+        "PDO_FIXED_VOLT",
+        "PDO_FIXED_CURR",
+        "pdo_fixed_voltage",
+        "pdo_fixed_current"
+      ],
+      "role": "Build or read a fixed-supply Power Data Object.",
+      "context": "Use millivolts and milliamps and supply valid fixed-supply flags when building the complete PDO.",
+      "lifetime": "These are scalar helpers with no allocation.",
+      "returns": "PDO_FIXED returns the packed word with voltage in 50 mV units and current in 10 mA units. The field macros truncate and mask their inputs. The lowercase readers return millivolts or milliamps."
+    },
+    {
+      "id": "connector-pdo-battery",
+      "names": [
+        "PDO_BATT",
+        "PDO_BATT_MAX_POWER",
+        "PDO_BATT_MAX_VOLT",
+        "PDO_BATT_MIN_VOLT",
+        "pdo_max_power"
+      ],
+      "role": "Build a battery-supply Power Data Object or recover its maximum power.",
+      "context": "Use millivolts and milliwatts. Use pdo_min_voltage and pdo_max_voltage to read the same voltage fields as a variable PDO.",
+      "lifetime": "These are scalar helpers with no allocation.",
+      "returns": "The packing helpers truncate and mask voltage in 50 mV units and power in 250 mW units. pdo_max_power returns milliwatts."
+    },
+    {
+      "id": "connector-pdo-variable",
+      "names": [
+        "PDO_VAR",
+        "PDO_VAR_MAX_CURR",
+        "PDO_VAR_MAX_VOLT",
+        "PDO_VAR_MIN_VOLT",
+        "pdo_max_current",
+        "pdo_max_voltage",
+        "pdo_min_voltage"
+      ],
+      "role": "Build or read a variable-supply Power Data Object.",
+      "context": "Use millivolts and milliamps. The voltage readers also decode the voltage fields in a battery PDO.",
+      "lifetime": "These are scalar helpers with no allocation.",
+      "returns": "The packers truncate and mask voltage in 50 mV units and current in 10 mA units. The lowercase readers return millivolts or milliamps."
+    },
+    {
+      "id": "connector-pdo-pps",
+      "names": [
+        "PDO_PPS_APDO",
+        "PDO_PPS_APDO_MAX_CURR",
+        "PDO_PPS_APDO_MAX_VOLT",
+        "PDO_PPS_APDO_MIN_VOLT",
+        "pdo_pps_apdo_max_current",
+        "pdo_pps_apdo_max_voltage",
+        "pdo_pps_apdo_min_voltage"
+      ],
+      "role": "Build or read the programmable power supply subtype of augmented PDO.",
+      "context": "Use millivolts and milliamps. Decode only a word known to contain a PPS APDO.",
+      "lifetime": "These are scalar helpers with no allocation.",
+      "returns": "The packers truncate and mask voltage in 100 mV units and current in 50 mA units. The lowercase readers return millivolts or milliamps."
+    },
+    {
+      "id": "connector-pdo-spr-avs",
+      "names": [
+        "PDO_SPR_AVS_SNK_APDO",
+        "PDO_SPR_AVS_APDO_9V_TO_15V_MAX_CURR",
+        "PDO_SPR_AVS_APDO_15V_TO_20V_MAX_CURR",
+        "pdo_spr_avs_apdo_9v_to_15v_max_current_ma",
+        "pdo_spr_avs_apdo_15v_to_20v_max_current_ma",
+        "pdo_spr_avs_apdo_src_peak_current"
+      ],
+      "role": "Build an SPR adjustable-voltage sink APDO and interpret SPR AVS current fields.",
+      "context": "Supply the two range limits in milliamps and use the source peak-current reader only on the source form.",
+      "lifetime": "These are scalar helpers with no allocation.",
+      "returns": "The packers truncate and mask the two current limits in 10 mA units. The range readers return milliamps. The peak-current reader returns the raw encoded selector."
+    },
+    {
+      "id": "connector-pdo-epr-avs",
+      "names": [
+        "pdo_epr_avs_apdo_min_voltage_mv",
+        "pdo_epr_avs_apdo_max_voltage_mv",
+        "pdo_epr_avs_apdo_pdp_w",
+        "pdo_epr_avs_apdo_src_peak_current"
+      ],
+      "role": "Decode an EPR adjustable-voltage source APDO.",
+      "context": "Supply a CPU-endian EPR AVS word and validate its subtype before decoding.",
+      "lifetime": "These are scalar helpers with no allocation.",
+      "returns": "In Linux 7.1.8 both voltage helpers read the minimum-voltage field and scale it by 100 mV. The PDP accessor returns watts. The peak-current accessor returns the encoded selector."
+    },
+    {
+      "id": "connector-pd-header",
+      "names": [
+        "PD_HEADER",
+        "PD_HEADER_LE",
+        "pd_header_cnt",
+        "pd_header_cnt_le",
+        "pd_header_msgid",
+        "pd_header_msgid_le",
+        "pd_header_rev",
+        "pd_header_rev_le",
+        "pd_header_type",
+        "pd_header_type_le"
+      ],
+      "role": "Compose or inspect the ordinary USB PD message header.",
+      "context": "Use the CPU-endian helpers for native words and the _le accessors for little-endian wire storage.",
+      "lifetime": "These are scalar helpers with no allocation.",
+      "returns": "PD_HEADER packs message type, roles, revision code, ID, object count and the extended bit. PD_HEADER_LE returns a little-endian header with the extended bit clear. The readers return the raw count, ID, revision code or type named by the helper."
+    },
+    {
+      "id": "connector-pd-extended-header",
+      "names": [
+        "PD_EXT_HDR",
+        "PD_EXT_HDR_LE",
+        "pd_ext_header_chunk_num",
+        "pd_ext_header_data_size",
+        "pd_ext_header_data_size_le",
+        "count_chunked_data_objs"
+      ],
+      "role": "Encode or read the extended-message header and calculate the object count for a chunk.",
+      "context": "Use a correctly sized chunk payload. The count helper includes the header bytes in its calculation.",
+      "lifetime": "These are scalar helpers with no allocation.",
+      "returns": "PD_EXT_HDR packs size, request-chunk, chunk number and chunked fields. PD_EXT_HDR_LE converts the result to little endian. The accessors return the chunk number or size in bytes. count_chunked_data_objs returns the sum of header and payload bytes rounded up to four-byte data objects as a u8."
+    },
+    {
+      "id": "connector-rdo-position",
+      "names": [
+        "RDO_OBJ",
+        "rdo_index"
+      ],
+      "role": "Pack or read the PDO object position in a request.",
+      "context": "Supply the one-based position used on the wire.",
+      "lifetime": "These are scalar helpers with no allocation.",
+      "returns": "RDO_OBJ returns masked position bits shifted into the request. rdo_index extracts that position without indexing a PDO array."
+    },
+    {
+      "id": "connector-rdo-fixed",
+      "names": [
+        "RDO_FIXED",
+        "PDO_FIXED_OP_CURR",
+        "PDO_FIXED_MAX_CURR",
+        "rdo_op_current",
+        "rdo_max_current"
+      ],
+      "role": "Pack or read the operating and maximum current of a fixed or variable supply request.",
+      "context": "Use milliamp values and valid request flags for the complete RDO.",
+      "lifetime": "These are scalar helpers with no allocation.",
+      "returns": "The packers truncate and mask current in 10 mA units. rdo_op_current and rdo_max_current return milliamps."
+    },
+    {
+      "id": "connector-rdo-battery",
+      "names": [
+        "RDO_BATT",
+        "RDO_BATT_OP_PWR",
+        "RDO_BATT_MAX_PWR",
+        "rdo_op_power",
+        "rdo_max_power"
+      ],
+      "role": "Pack or read a battery-supply request.",
+      "context": "Supply operating and maximum power in milliwatts and valid request flags.",
+      "lifetime": "These are scalar helpers with no allocation.",
+      "returns": "The packers truncate and mask power in 250 mW units. rdo_op_power and rdo_max_power return milliwatts."
+    },
+    {
+      "id": "connector-rdo-programmable",
+      "names": [
+        "RDO_PROG",
+        "PDO_PROG_OUT_VOLT",
+        "PDO_PROG_OP_CURR"
+      ],
+      "role": "Pack the requested output voltage and operating current for a PPS supply.",
+      "context": "Use millivolts, milliamps and valid request flags.",
+      "lifetime": "These are scalar helpers with no allocation.",
+      "returns": "The field macros truncate and mask voltage in 20 mV units and current in 50 mA units. RDO_PROG combines them with object position and flags."
+    },
+    {
+      "id": "connector-rdo-avs",
+      "names": [
+        "RDO_AVS",
+        "RDO_SPR_AVS_OUT_VOLT",
+        "RDO_SPR_AVS_OP_CURR"
+      ],
+      "role": "Pack an SPR AVS request.",
+      "context": "Use millivolts and milliamps within the protocol field widths. Supply a valid object position and flags.",
+      "lifetime": "These macros create scalar values without allocating.",
+      "returns": "The FIELD_PREP helpers return packed voltage in 25 mV units and current in 50 mA units. RDO_AVS combines them with object position and flags."
+    },
+    {
+      "id": "connector-pd-identity-header",
+      "names": [
+        "VDO_IDH",
+        "PD_IDH_CONN_TYPE",
+        "PD_IDH_DFP_PTYPE",
+        "PD_IDH_HOST_SUPP",
+        "PD_IDH_MODAL_SUPP",
+        "PD_IDH_PTYPE",
+        "PD_IDH_VID"
+      ],
+      "role": "Build and parse the Discover Identity header VDO.",
+      "context": "Use a CPU-endian word. Supply protocol-sized values, including zero or one for single-bit inputs.",
+      "lifetime": "These are scalar helpers with no allocation.",
+      "returns": "VDO_IDH returns the packed identity header. HOST_SUPP and MODAL_SUPP readers return bit masks or zero. The other readers return unshifted connector type, DFP product type, UFP or cable product type, or vendor ID."
+    },
+    {
+      "id": "connector-pd-certification-product",
+      "names": [
+        "VDO_CERT",
+        "PD_CSTAT_XID",
+        "VDO_PRODUCT",
+        "PD_PRODUCT_PID"
+      ],
+      "role": "Encode certification and product identity VDOs.",
+      "context": "Use the certification XID for the certification word and 16-bit product ID and binary-coded device revision for the product word.",
+      "lifetime": "These are scalar helpers with no allocation.",
+      "returns": "VDO_CERT retains 32 bits and PD_CSTAT_XID passes its word through. VDO_PRODUCT packs product ID and revision. PD_PRODUCT_PID extracts the product ID."
+    },
+    {
+      "id": "connector-pd-port-identity",
+      "names": [
+        "VDO_UFP",
+        "VDO_DFP",
+        "PD_VDO_DFP_HOSTCAP",
+        "PD_VDO_UFP_DEVCAP"
+      ],
+      "role": "Construct UFP and DFP Discover Identity VDOs and read their USB capability fields.",
+      "context": "Use the VDO revision and port-side layout corresponding to the identity. Supply single-bit inputs as zero or one.",
+      "lifetime": "These are scalar helpers with no allocation.",
+      "returns": "VDO_UFP and VDO_DFP return the respective packed words. The accessors return the unshifted device or host capability field."
+    },
+    {
+      "id": "connector-pd-cable-identity",
+      "names": [
+        "VDO_CABLE",
+        "VDO_PCABLE",
+        "VDO_ACABLE1",
+        "VDO_ACABLE2",
+        "VDO_TYPEC_CABLE_SPEED",
+        "VDO_TYPEC_CABLE_TYPE"
+      ],
+      "role": "Construct the legacy cable VDO, passive cable VDO or either active cable VDO, or extract the common speed and connector-type fields from the applicable cable identity word.",
+      "context": "Choose the correct cable VDO layout for the PD revision and cable classification. Supply single-bit inputs as zero or one.",
+      "lifetime": "These are scalar helpers with no allocation.",
+      "returns": "The constructors return packed words. The speed reader returns bits 2 through 0 and the cable type reader returns bits 19 through 18."
+    },
+    {
+      "id": "connector-pd-powered-accessory-identity",
+      "names": [
+        "VDO_AMA",
+        "VDO_VPD",
+        "PD_VDO_AMA_VBUS_REQ",
+        "PD_VDO_AMA_VCONN_REQ"
+      ],
+      "role": "Build an alternate mode adapter or VCONN-powered device identity word and inspect adapter power requirements.",
+      "context": "Use the identity layout for the indicated accessory. The two requirement readers take the AMA VDO.",
+      "lifetime": "These are scalar helpers with no allocation.",
+      "returns": "The VDO macros return packed words. The VBUS and VCONN readers return one when the corresponding supply is required and zero otherwise."
+    },
+    {
+      "id": "connector-pd-sink-load",
+      "names": [
+        "SINK_LOAD_CHAR"
+      ],
+      "role": "Pack USB PD sink load characteristics for firmware data.",
+      "context": "Use the already encoded voltage droop, duty cycle, period and overload percentage fields.",
+      "lifetime": "The result is a value with no object lifetime.",
+      "returns": "The macro masks and combines the four fields into a 16-bit value."
+    },
+    {
+      "id": "connector-pd-vdm-header",
+      "names": [
+        "VDO",
+        "VDO_SVDM_VERS",
+        "VDO_OPOS",
+        "VDO_CMDT",
+        "VDO_CMD_VENDOR",
+        "PD_VDO_VID",
+        "PD_VDO_SVDM",
+        "PD_VDO_SVDM_VER",
+        "PD_VDO_OPOS",
+        "PD_VDO_CMD",
+        "PD_VDO_CMDT"
+      ],
+      "role": "Compose and decode a vendor-defined message header and its structured VDM fields.",
+      "context": "Use a CPU-endian VDO. Supply field-width values to the individual shift macros and combine the resulting bits as needed.",
+      "lifetime": "These are scalar helpers with no allocation.",
+      "returns": "VDO packs vendor ID, structured flag, version and custom bits. VDO_SVDM_VERS, VDO_OPOS and VDO_CMDT return shifted fields. VDO_CMD_VENDOR adds the vendor-command base and masks to five bits. Each PD_VDO reader returns its unshifted field."
+    },
+    {
+      "id": "connector-pd-svid-pair",
+      "names": [
+        "VDO_SVID",
+        "PD_VDO_SVID_SVID0",
+        "PD_VDO_SVID_SVID1"
+      ],
+      "role": "Compose and decode an SVID pair from Discover SVIDs.",
+      "context": "Use a CPU-endian VDO with the first SVID in its upper half.",
+      "lifetime": "These are scalar helpers with no allocation.",
+      "returns": "VDO_SVID returns the packed pair. The accessors return the first and second SVID respectively."
+    },
+    {
+      "id": "connector-pd-revision-message",
+      "names": [
+        "RMDO"
+      ],
+      "role": "Pack the USB PD Revision Message Data Object.",
+      "context": "Supply the encoded major and minor numbers for the specification revision and version.",
+      "lifetime": "The result is a value with no object lifetime.",
+      "returns": "The macro masks each input to four bits and returns a packed word."
+    },
+    {
+      "id": "connector-pd-alert-fields",
+      "names": [
+        "usb_pd_ado_fixed_batt",
+        "usb_pd_ado_hot_swap_batt",
+        "usb_pd_ado_type"
+      ],
+      "role": "Inspect a PD Alert Data Object.",
+      "context": "Supply a CPU-endian alert word.",
+      "lifetime": "These are scalar helpers with no allocation.",
+      "returns": "The helpers return the fixed-battery flags, hot-swap-battery flags and alert type flags respectively as unshifted fields."
+    },
+    {
+      "id": "connector-pd-bist-mode",
+      "names": [
+        "BDO_MODE_MASK"
+      ],
+      "role": "Isolate the mode bits in a BIST data object.",
+      "context": "Supply a CPU-endian object.",
+      "lifetime": "The result is a value with no object lifetime.",
+      "returns": "Returns the upper four bits in their original positions."
+    },
+    {
+      "id": "connector-dp-capabilities",
+      "names": [
+        "DP_CAP_CAPABILITY",
+        "DP_CAP_DP_SIGNALLING",
+        "DP_CAP_DFP_D_PIN_ASSIGN",
+        "DP_CAP_PIN_ASSIGN_DFP_D",
+        "DP_CAP_PIN_ASSIGN_UFP_D",
+        "DP_CAP_UFP_D_PIN_ASSIGN",
+        "DP_CAP_CABLE_TYPE"
+      ],
+      "role": "Interpret the DisplayPort Alternate Mode capability VDO.",
+      "context": "Pass a side-effect-free CPU-endian value. The connector-aware pin helpers can evaluate the value more than once.",
+      "lifetime": "These are scalar helpers with no allocation.",
+      "returns": "The helpers expose capability, signalling and cable-type values or pin-assignment masks. The raw DFP_D and UFP_D readers select fixed fields. DP_CAP_PIN_ASSIGN_DFP_D and DP_CAP_PIN_ASSIGN_UFP_D select the fields according to receptacle versus plug layout."
+    },
+    {
+      "id": "connector-dp-status-configuration",
+      "names": [
+        "DP_STATUS_CONNECTION",
+        "DP_CONF_CURRENTLY",
+        "DP_CONF_SET_PIN_ASSIGN",
+        "DP_CONF_GET_PIN_ASSIGN"
+      ],
+      "role": "Read DisplayPort connection status or compose and inspect DisplayPort configuration fields.",
+      "context": "Use the appropriate CPU-endian status or configuration word. Supply a valid pin-assignment bitmap when packing.",
+      "lifetime": "These are scalar helpers with no allocation.",
+      "returns": "DP_STATUS_CONNECTION and DP_CONF_CURRENTLY return their low two bits. DP_CONF_SET_PIN_ASSIGN shifts the assignment into position. DP_CONF_GET_PIN_ASSIGN extracts the stored bitmap."
+    },
+    {
+      "id": "connector-thunderbolt-altmode-vdos",
+      "names": [
+        "TBT_ADAPTER",
+        "TBT_SET_ADAPTER",
+        "TBT_CABLE_SPEED",
+        "TBT_CABLE_ROUNDED_SUPPORT",
+        "TBT_SET_CABLE_SPEED",
+        "TBT_SET_CABLE_ROUNDED",
+        "TBT_ENTER_MODE_CABLE_SPEED"
+      ],
+      "role": "Extract or construct Thunderbolt Alternate Mode adapter and cable fields.",
+      "context": "Use the applicable CPU-endian adapter, cable or Enter Mode VDO.",
+      "lifetime": "These are scalar helpers with no allocation.",
+      "returns": "The readers return unshifted adapter, speed or rounded-support values. The setters return masked and shifted bit fields. TBT_ENTER_MODE_CABLE_SPEED uses the same encoding as TBT_SET_CABLE_SPEED."
+    },
+    {
+      "id": "connector-typec-power-predicates",
+      "names": [
+        "is_sink",
+        "is_source"
+      ],
+      "role": "Test the Type-C power role.",
+      "context": "Pass the current enum typec_role value.",
+      "lifetime": "No device or reference is involved.",
+      "returns": "Returns one for TYPEC_SINK or TYPEC_SOURCE respectively and zero otherwise."
+    },
+    {
+      "id": "connector-typec-firmware-capability",
+      "names": [
+        "typec_get_fw_cap"
+      ],
+      "role": "Populate a Type-C capability descriptor from firmware.",
+      "context": "Provide a valid fwnode and initialized descriptor. Power-role is mandatory. A readable data-role or DRP try-power-role string must match a recognized value.",
+      "lifetime": "The descriptor stores the caller's fwnode pointer without taking a reference. Earlier fields can be written before a later parse error.",
+      "returns": "Returns zero or the negative mandatory-property or string-matching error. Absent optional properties leave the data role alone and default the DRP preference to no preferred role."
+    },
+    {
+      "id": "connector-typec-string-values",
+      "names": [
+        "typec_find_orientation",
+        "typec_find_port_data_role",
+        "typec_find_port_power_role",
+        "typec_find_power_role",
+        "typec_find_pwr_opmode"
+      ],
+      "role": "Convert the textual Type-C orientation, capability roles, current power role or power operating mode into the corresponding enum.",
+      "context": "Supply a NUL-terminated string from the requested field's namespace.",
+      "lifetime": "The caller retains the string and the returned index holds no reference.",
+      "returns": "Returns the enum index for an exact string match or -EINVAL."
+    },
+    {
+      "id": "connector-typec-port-lifecycle",
+      "names": [
+        "typec_register_port",
+        "typec_unregister_port"
+      ],
+      "role": "Publish or unregister a Type-C port and manage its connector controls and optional PD association.",
+      "context": "Use sleepable probe or teardown context. Supply supported roles and any port callbacks at registration.",
+      "lifetime": "Registration copies the capability structure and retains pointers inside it. Keep callbacks and driver data live. Unregister children first. Teardown removes symlinks and the PD association and drops the device registration.",
+      "returns": "Registration returns a port or ERR_PTR, including supplier lookup, allocation, device or PD link errors. Connector symlink creation only warns. Unregister is void and accepts NULL or an error pointer."
+    },
+    {
+      "id": "connector-typec-partner-lifecycle",
+      "names": [
+        "typec_register_partner",
+        "typec_unregister_partner"
+      ],
+      "role": "Publish a connected Type-C partner and associate any already known USB devices with it.",
+      "context": "Call in sleepable connection or teardown context. Serialization includes the port's partner-link mutex.",
+      "lifetime": "Keep the supplied identity storage and attach callbacks live until teardown. Release the partner's alternate modes and mode-selection work before unregistering the partner.",
+      "returns": "Registration returns a partner or ERR_PTR for allocation or device registration failure. Unregister is void, accepts NULL or an error pointer, and clears the USB device links tracked on the port."
+    },
+    {
+      "id": "connector-typec-cable-lifecycle",
+      "names": [
+        "typec_register_cable",
+        "typec_unregister_cable"
+      ],
+      "role": "Publish or unregister the attached Type-C cable beneath its port.",
+      "context": "Use sleepable connection or teardown context with the live port and a cable descriptor.",
+      "lifetime": "Registration retains the optional identity pointer. Keep its storage live and unregister plug children before unregistering the cable.",
+      "returns": "Registration returns a cable or ERR_PTR. Unregister is void and accepts NULL or an error pointer."
+    },
+    {
+      "id": "connector-typec-plug-lifecycle",
+      "names": [
+        "typec_register_plug",
+        "typec_unregister_plug"
+      ],
+      "role": "Publish or unregister a cable plug beneath the Type-C cable.",
+      "context": "Use sleepable connection or teardown context and a valid SOP Prime or SOP Double Prime index.",
+      "lifetime": "The registration stores the plug index and is released by unregister. Unregister its alternate mode children first.",
+      "returns": "Registration returns a plug or ERR_PTR. Unregister is void and accepts NULL or an error pointer."
+    },
+    {
+      "id": "connector-typec-cable-reference",
+      "names": [
+        "typec_cable_get",
+        "typec_cable_put"
+      ],
+      "role": "Find the cable child of a Type-C port and release the lookup reference.",
+      "context": "Use a live port and call put only for a valid cable returned by get.",
+      "lifetime": "A successful lookup holds a device reference until typec_cable_put.",
+      "returns": "Get returns the cable or NULL when absent. Put is void."
+    },
+    {
+      "id": "connector-typec-cable-active",
+      "names": [
+        "typec_cable_is_active"
+      ],
+      "role": "Read the attached cable's active or passive classification.",
+      "context": "Pass a registered cable or a valid cable reference.",
+      "lifetime": "The caller protects the cable lifetime.",
+      "returns": "Returns one for an active cable and zero for a passive cable."
+    },
+    {
+      "id": "connector-typec-publish-identity",
+      "names": [
+        "typec_cable_set_identity",
+        "typec_partner_set_identity"
+      ],
+      "role": "Publish the Discover Identity fields already stored in the registered cable or partner identity buffer.",
+      "context": "Update the supplied identity object before calling. Use sleepable context for sysfs and event notifications.",
+      "lifetime": "The cable or partner retains the original identity pointer. Both calls leave that pointer in place.",
+      "returns": "Returns -EINVAL if the device has no identity storage or zero after notifying userspace. The partner call also updates USB capability using the current port data role."
+    },
+    {
+      "id": "connector-typec-pd-revision",
+      "names": [
+        "typec_partner_set_pd_revision"
+      ],
+      "role": "Report the partner's negotiated PD revision and update the advertised PD support.",
+      "context": "Call with a live partner in sleepable context and a binary-coded revision value.",
+      "lifetime": "The revision is copied into the partner. An update to a nonzero revision sets the partner's PD support flag.",
+      "returns": "Returns no value. An unchanged revision skips the update."
+    },
+    {
+      "id": "connector-typec-svdm-record",
+      "names": [
+        "typec_cable_set_svdm_version",
+        "typec_partner_set_svdm_version"
+      ],
+      "role": "Record the negotiated structured VDM version on the cable or partner.",
+      "context": "Use the negotiated enum value after discovery on the corresponding live object.",
+      "lifetime": "Stores a scalar in the object. Serialize updates with the port's policy state.",
+      "returns": "Returns no value."
+    },
+    {
+      "id": "connector-typec-svdm-read",
+      "names": [
+        "typec_get_negotiated_svdm_version",
+        "typec_get_cable_svdm_version",
+        "typec_altmode_get_svdm_version",
+        "typec_altmode_get_cable_svdm_version"
+      ],
+      "role": "Read the partner or cable's recorded structured VDM version from the port or from a port-associated alternate mode.",
+      "context": "Use a live port or an alternate mode whose parent hierarchy resolves to that port.",
+      "lifetime": "The accessors drop their temporary child-device reference before returning.",
+      "returns": "Returns the version enum value or -ENODEV if the corresponding partner or cable is absent."
+    },
+    {
+      "id": "connector-typec-reported-role",
+      "names": [
+        "typec_set_data_role",
+        "typec_set_pwr_role",
+        "typec_set_vconn_role",
+        "typec_set_pwr_opmode"
+      ],
+      "role": "Report the port's data role, power role, VCONN role or power operating mode to the Type-C class.",
+      "context": "Call from a sleepable port-driver path when the role or mode has changed. Hardware negotiation and programming are the caller's responsibility.",
+      "lifetime": "These helpers update the live port's reported states and notify sysfs and userspace. The data role may update the reported partner product type. PD operating mode can mark the partner as PD-capable.",
+      "returns": "Returns no value. Unchanged states skip notifications."
+    },
+    {
+      "id": "connector-typec-read-port-state",
+      "names": [
+        "typec_get_data_role",
+        "typec_get_orientation",
+        "typec_altmode_get_data_role",
+        "typec_altmode_get_orientation"
+      ],
+      "role": "Read the data role or orientation currently recorded on a Type-C port.",
+      "context": "Supply a live port or an alternate mode attached to one through the Type-C device hierarchy.",
+      "lifetime": "These accessors take no new reference. The caller protects the port or mode.",
+      "returns": "Returns the stored data role or orientation enum."
+    },
+    {
+      "id": "connector-typec-orientation-routing",
+      "names": [
+        "typec_set_orientation"
+      ],
+      "role": "Apply a plug orientation through the port's orientation switch and publish it.",
+      "context": "Call in sleepable context suitable for the switch providers.",
+      "lifetime": "The port holds the switch handle and updates its stored orientation only after the switch call succeeds.",
+      "returns": "Returns zero after storing and reporting the orientation, including a port with no switch, or propagates a switch error."
+    },
+    {
+      "id": "connector-typec-mode-routing",
+      "names": [
+        "typec_set_mode"
+      ],
+      "role": "Apply a port mode through its Type-C mode mux.",
+      "context": "Use sleepable context and a valid mux mode such as the USB or safe state.",
+      "lifetime": "The port owns the mux handle. The temporary state passed to the mux is valid for the call.",
+      "returns": "Returns the result of typec_mux_set, including zero for a missing mux."
+    },
+    {
+      "id": "connector-typec-reported-usb-mode",
+      "names": [
+        "typec_port_set_usb_mode",
+        "typec_partner_set_usb_mode"
+      ],
+      "role": "Record the active USB protocol mode on the port or its partner.",
+      "context": "Use a supported enum and a live object in the port's state update path. Supply USB2, USB3 or USB4 to the partner call when changing its recorded mode.",
+      "lifetime": "The port helper stores only the selected mode. The partner helper also remembers the capability bit and notifies its usb_mode attribute.",
+      "returns": "Returns no value. The partner helper skips NULL and unchanged mode."
+    },
+    {
+      "id": "connector-typec-port-data",
+      "names": [
+        "typec_get_drvdata"
+      ],
+      "role": "Read the port driver's private pointer.",
+      "context": "Supply a live Type-C port.",
+      "lifetime": "The pointer is borrowed from the registration. The driver manages the referenced object.",
+      "returns": "Returns the stored pointer, which can be NULL."
+    },
+    {
+      "id": "connector-typec-device-events",
+      "names": [
+        "typec_attach",
+        "typec_deattach"
+      ],
+      "role": "Forward an enumerated device's attachment or removal to the Type-C connector callbacks.",
+      "context": "Use sleepable context for the class implementation, which takes the partner-link mutex and may call partner callbacks.",
+      "lifetime": "Pass live connector and device objects for the synchronous callback. The Type-C class expects a USB device and stores a borrowed pointer until removal.",
+      "returns": "Returns no value. A missing connector or callback is a no-op."
+    },
+    {
+      "id": "connector-pd-model-lifecycle",
+      "names": [
+        "usb_power_delivery_register",
+        "typec_partner_usb_power_delivery_register",
+        "usb_power_delivery_unregister"
+      ],
+      "role": "Create or unregister a Power Delivery class device for a parent device or Type-C partner.",
+      "context": "Use sleepable context and supply the PD revision and version descriptor.",
+      "lifetime": "Registration copies the revision and version. Remove capability children and undo PD links before unregistering the PD instance.",
+      "returns": "The register helpers return the PD pointer or ERR_PTR for allocation, instance ID or device registration failure. Unregister is void and accepts NULL or an error pointer."
+    },
+    {
+      "id": "connector-pd-capabilities-lifecycle",
+      "names": [
+        "usb_power_delivery_register_capabilities",
+        "usb_power_delivery_unregister_capabilities"
+      ],
+      "role": "Publish or remove the source or sink capabilities and individual PDOs beneath a PD class device.",
+      "context": "Use sleepable context and a valid source or sink role. Registration scans up to PDO_MAX_OBJECTS entries and stops at the first zero word.",
+      "lifetime": "The capability device owns its published PDO children. Unregister it before the parent PD device.",
+      "returns": "Registration returns the capability pointer or ERR_PTR and removes a partial publication on PDO error. Unregister is void and accepts NULL. Pass only a successfully registered capability or NULL."
+    },
+    {
+      "id": "connector-pd-device-link",
+      "names": [
+        "usb_power_delivery_link_device",
+        "usb_power_delivery_unlink_device"
+      ],
+      "role": "Create or remove the usb_power_delivery sysfs link on a device.",
+      "context": "Use sleepable context. Serialize link changes and pair a real successful creation with one removal.",
+      "lifetime": "Successful link creation takes one reference on each endpoint. Unlink removes the link and drops both references.",
+      "returns": "Link returns zero on success and propagates creation errors. NULL device and NULL or error PD pointers are no-ops. Unlink returns no value."
+    },
+    {
+      "id": "connector-typec-pd-association",
+      "names": [
+        "typec_port_set_usb_power_delivery",
+        "typec_partner_set_usb_power_delivery"
+      ],
+      "role": "Associate an existing PD object with a port or partner by linking it in sysfs.",
+      "context": "Use sleepable context. Clear an existing association with NULL before switching to a different PD instance so the old link is removed.",
+      "lifetime": "A successful new link holds references on both endpoints. Clear the association before releasing the endpoint unless its teardown already clears it.",
+      "returns": "Returns zero for an identical association or absent endpoint or after a successful change. Link creation errors leave the recorded association alone."
+    },
+    {
+      "id": "connector-typec-altmode-device-types",
+      "names": [
+        "typec_port_altmode_dev_type",
+        "typec_plug_altmode_dev_type",
+        "typec_partner_altmode_dev_type",
+        "is_typec_port_altmode",
+        "is_typec_plug_altmode",
+        "is_typec_partner_altmode"
+      ],
+      "role": "Identify whether a device represents a port, cable plug or partner alternate mode.",
+      "context": "Supply a live struct device for the corresponding type comparison.",
+      "lifetime": "The type descriptors are static. The tests acquire no references.",
+      "returns": "Each predicate returns true when the device type pointer matches its descriptor."
+    },
+    {
+      "id": "connector-typec-altmode-container",
+      "names": [
+        "to_typec_altmode",
+        "to_altmode_driver"
+      ],
+      "role": "Recover the enclosing Type-C alternate mode or driver from its embedded device-model member.",
+      "context": "Only use a pointer known to belong to the corresponding enclosing structure.",
+      "lifetime": "The macros perform pointer arithmetic without acquiring a reference.",
+      "returns": "Returns the inferred enclosing pointer."
+    },
+    {
+      "id": "connector-typec-altmode-parent",
+      "names": [
+        "typec_altmode2port"
+      ],
+      "role": "Resolve a port, partner or plug alternate mode to its containing Type-C port.",
+      "context": "Use a live alternate mode device with the class-defined parent hierarchy.",
+      "lifetime": "The port is borrowed from the hierarchy without a new reference.",
+      "returns": "Returns the containing port or NULL for an unsupported parent type."
+    },
+    {
+      "id": "connector-typec-altmode-driver",
+      "names": [
+        "__typec_altmode_register_driver",
+        "typec_altmode_register_driver",
+        "typec_altmode_unregister_driver",
+        "module_typec_altmode_driver",
+        "typec_bus"
+      ],
+      "role": "Bind alternate-mode drivers to the Type-C bus or generate the module entry points for that registration.",
+      "context": "Provide a probe callback and use sleepable driver registration context. The convenience macro supplies THIS_MODULE and module_typec_altmode_driver generates module init and exit.",
+      "lifetime": "Keep the driver structure and ID table live until unregister. The bus descriptor is static.",
+      "returns": "Registration returns -EINVAL without a probe or the result of driver_register. Unregister returns no value. The module macro emits declarations."
+    },
+    {
+      "id": "connector-typec-altmode-device-registration",
+      "names": [
+        "typec_partner_register_altmode",
+        "typec_plug_register_altmode",
+        "typec_port_register_altmode",
+        "typec_unregister_altmode"
+      ],
+      "role": "Register an individual alternate-mode device under its partner, plug or port.",
+      "context": "Use sleepable context and a mode descriptor with the discovered or supported SVID, mode number and VDO.",
+      "lifetime": "The device copies its mode data. Port alternate modes also hold mux and retimer handles until unregistration. Unregister modes before the parent object.",
+      "returns": "Registration returns the mode pointer or ERR_PTR. The port variant can propagate mux, retimer and mode-priority setup errors. Unregister is void and accepts NULL or an error pointer."
+    },
+    {
+      "id": "connector-typec-altmode-firmware-list",
+      "names": [
+        "typec_port_register_altmodes"
+      ],
+      "role": "Register a port's firmware-described altmodes and install a common operations table and driver data.",
+      "context": "Supply a writable array of n entries in sleepable context. Initialize entries to NULL when walking the result as a NULL-terminated array.",
+      "lifetime": "Each successful registration fills the next array slot and uses its one-based index as the mode number. Keep callbacks and driver data live and unregister every recorded mode.",
+      "returns": "Returns no value. Missing firmware altmodes have no effect. Malformed entries, full arrays and registration failures are logged and skipped."
+    },
+    {
+      "id": "connector-typec-altmode-install-ops",
+      "names": [
+        "typec_altmode_set_ops",
+        "typec_port_register_cable_ops"
+      ],
+      "role": "Install alternate-mode or cable callbacks on live mode devices.",
+      "context": "Use sleepable setup context for typec_altmode_set_ops, which also updates sysfs visibility. The cable helper walks a supplied array until the first NULL or the specified limit.",
+      "lifetime": "The callbacks are retained by pointer and must stay live while installed.",
+      "returns": "Both are void. The set_ops helper discards the result of its sysfs update."
+    },
+    {
+      "id": "connector-typec-altmode-private-data",
+      "names": [
+        "typec_altmode_get_drvdata",
+        "typec_altmode_set_drvdata"
+      ],
+      "role": "Retrieve or store the mode driver's private pointer.",
+      "context": "Pass a live alternate-mode device and serialize access where needed.",
+      "lifetime": "The caller owns the pointed-to data and must keep it live through callback use.",
+      "returns": "Get returns the stored pointer and set returns no value."
+    },
+    {
+      "id": "connector-typec-altmode-active",
+      "names": [
+        "typec_altmode_update_active"
+      ],
+      "role": "Report completion of an alternate mode entry or exit to the device model.",
+      "context": "Call from sleepable mode-state handling after the new state is known.",
+      "lifetime": "An active non-port mode with a driver attempts to pin that driver's module. Clearing active drops that reference.",
+      "returns": "Returns no value. An unchanged flag is ignored. A changed flag triggers sysfs and uevent notifications."
+    },
+    {
+      "id": "connector-typec-altmode-enumeration",
+      "names": [
+        "typec_partner_set_num_altmodes",
+        "typec_plug_set_num_altmodes"
+      ],
+      "role": "Publish the discovered alternate mode count on a partner or cable plug.",
+      "context": "Use sleepable context following discovery.",
+      "lifetime": "The count is stored before updating the sysfs group, so a sysfs failure can leave the object state changed.",
+      "returns": "Returns -EINVAL for a negative count, a negative sysfs error or zero after reporting the new count."
+    },
+    {
+      "id": "connector-typec-altmode-peer",
+      "names": [
+        "typec_altmode_get_partner",
+        "typec_match_altmode"
+      ],
+      "role": "Find the linked peer altmode or search an array for a specific SVID and mode.",
+      "context": "Use a live alternate mode or an array of up to n entries. The array scan stops at the first NULL.",
+      "lifetime": "The returned alternate mode is borrowed. Protect it against teardown.",
+      "returns": "Returns the matching mode pointer or NULL."
+    },
+    {
+      "id": "connector-typec-altmode-plug-reference",
+      "names": [
+        "typec_altmode_get_plug",
+        "typec_altmode_put_plug"
+      ],
+      "role": "Find a linked cable-plug mode through the matching port mode.",
+      "context": "Pass an alternate mode with a linked port peer and a valid SOP index. The lookup dereferences the peer.",
+      "lifetime": "Each non-NULL result carries a device reference that must be released by typec_altmode_put_plug.",
+      "returns": "Get returns the plug mode or NULL. Put is void and ignores NULL."
+    },
+    {
+      "id": "connector-typec-altmode-notify",
+      "names": [
+        "typec_altmode_notify"
+      ],
+      "role": "Apply SVID-specific mode configuration and forward it to the paired endpoint.",
+      "context": "Call in sleepable context appropriate for the retimer, mux and peer notification handlers.",
+      "lifetime": "The caller keeps the mode, peer and configuration data valid through the synchronous dispatch. Retimer programming precedes mux programming.",
+      "returns": "Returns zero for a NULL mode or a successful update with no notify callback. Returns -ENODEV for an unpaired mode or propagates a device programming or notify result."
+    },
+    {
+      "id": "connector-typec-altmode-enter-exit",
+      "names": [
+        "typec_altmode_enter",
+        "typec_altmode_exit"
+      ],
+      "role": "Put the port in USB safe state before issuing the peer's mode entry or exit callback.",
+      "context": "Pass a live paired mode and use sleepable context for switch programming and driver callbacks.",
+      "lifetime": "The peer and optional entry VDO must remain valid for the call. Actual mode completion is reported separately.",
+      "returns": "Returns zero if already in the requested active state, -EOPNOTSUPP if the callback is absent, -EPERM on entry into a disabled port mode, or the switch or callback result."
+    },
+    {
+      "id": "connector-typec-altmode-attention",
+      "names": [
+        "typec_altmode_attention"
+      ],
+      "role": "Forward an Attention VDO to the linked alternate-mode peer.",
+      "context": "Pass a live mode and use the context allowed by its peer's attention callback.",
+      "lifetime": "The caller protects both endpoints while the callback runs.",
+      "returns": "Returns -ENODEV when the peer is absent and zero otherwise. Attention callbacks are optional and return no status."
+    },
+    {
+      "id": "connector-typec-altmode-vdm",
+      "names": [
+        "typec_altmode_vdm",
+        "typec_cable_altmode_vdm"
+      ],
+      "role": "Dispatch a VDM to the peer alternate mode or to the cable-plug mode selected by the SOP index.",
+      "context": "Use live mode devices and a valid SOP index for cable dispatch. The receiving callback determines the allowable context.",
+      "lifetime": "Caller-owned payload and endpoint lifetimes span the synchronous call. Cable dispatch chooses the peer when the sender is itself a plug mode.",
+      "returns": "Returns zero for a NULL mode, -ENODEV when the destination is absent, -EOPNOTSUPP without a VDM handler or the handler's result."
+    },
+    {
+      "id": "connector-typec-cable-altmode-enter-exit",
+      "names": [
+        "typec_cable_altmode_enter",
+        "typec_cable_altmode_exit"
+      ],
+      "role": "Send an entry or exit operation to the peer's cable handler for the specified SOP.",
+      "context": "Pass a live mode and valid SOP index. The peer callback determines the allowable context.",
+      "lifetime": "Keep the mode and peer and any entry VDO live through the call. Actual mode completion is recorded separately.",
+      "returns": "Returns zero if already in the requested state, -ENODEV for a missing peer, -EPERM when entering through an inactive peer, -EOPNOTSUPP without the cable callback or the callback's result."
+    },
+    {
+      "id": "connector-typec-modal-state",
+      "names": [
+        "TYPEC_MODAL_STATE"
+      ],
+      "role": "Map an alternate-mode-specific mux state into the modal range.",
+      "context": "Supply a valid alternate-mode state index.",
+      "lifetime": "The macro returns a scalar without any allocation or hardware access.",
+      "returns": "Returns the state offset by TYPEC_STATE_MODAL."
+    },
+    {
+      "id": "connector-typec-mode-selection",
+      "names": [
+        "typec_mode_selection_start",
+        "typec_altmode_state_update",
+        "typec_mode_selection_delete"
+      ],
+      "role": "Start prioritized alternate-mode selection, report entry outcomes and stop selection on disconnect.",
+      "context": "Use sleepable context. Start uses millisecond delay and timeout values. State updates take the selection mutex and deletion synchronously cancels delayed work.",
+      "lifetime": "Selection state belongs to the partner and must be deleted before partner and mode teardown. Serialize start and deletion with caller-side connector events.",
+      "returns": "Start returns -EBUSY for USB4, -EALREADY for an existing selection, -ENOMEM or a child enumeration error, or zero, including when no mode qualifies. Update and delete return no value and do nothing without a selection."
+    },
+    {
+      "id": "connector-displayport-altmode",
+      "names": [
+        "dp_altmode_probe",
+        "dp_altmode_remove"
+      ],
+      "role": "Bind and unbind the DisplayPort alternate mode using the matching Type-C port mode and optional SOP Prime plug mode.",
+      "context": "Call through the driver lifecycle in sleepable context. Probe requires host data role and intersecting pin assignments.",
+      "lifetime": "Successful probe owns devres state, may hold a plug and DisplayPort fwnode reference, and may queue mode entry. Remove synchronously cancels work, drops the references and reports display disconnection.",
+      "returns": "Probe returns zero or -EPROTO for wrong data role, -ENODEV for incompatible assignments, or -ENOMEM. The disabled CONFIG_TYPEC_DP_ALTMODE stub returns -ENOTSUPP. Remove is void and its disabled stub is a no-op."
+    },
+    {
+      "id": "connector-typec-switch-mux-provider",
+      "names": [
+        "typec_switch_register",
+        "typec_mux_register",
+        "typec_switch_unregister",
+        "typec_mux_unregister"
+      ],
+      "role": "Register or unregister a Type-C orientation switch or mode mux provider.",
+      "context": "Use sleepable context and provide a descriptor with a set callback and any associated firmware node.",
+      "lifetime": "Keep the callback and private data live for consumers. The provider owns its registration independently of consumer get and put handles.",
+      "returns": "Register returns the provider device or ERR_PTR, including -EINVAL for a missing descriptor or callback. With TYPEC disabled it returns ERR_PTR(-EOPNOTSUPP). Unregister is void and ignores NULL or error pointers."
+    },
+    {
+      "id": "connector-typec-switch-mux-consumer",
+      "names": [
+        "fwnode_typec_switch_get",
+        "fwnode_typec_mux_get",
+        "typec_switch_get",
+        "typec_mux_get",
+        "typec_switch_put",
+        "typec_mux_put"
+      ],
+      "role": "Find the orientation switches or mode muxes connected to a firmware node or device and release the resulting consumer handle.",
+      "context": "Use sleepable context. The device forms use dev_fwnode. Lookups use the orientation-switch or mode-switch connections.",
+      "lifetime": "A successful get allocates a handle and holds device and provider module references. Put drops them and frees the handle.",
+      "returns": "Get returns a handle, NULL for no connection or disabled TYPEC, or ERR_PTR such as -EPROBE_DEFER for an unregistered matching provider. Put is void and ignores NULL and error pointers."
+    },
+    {
+      "id": "connector-typec-switch-mux-set",
+      "names": [
+        "typec_switch_set",
+        "typec_mux_set"
+      ],
+      "role": "Apply an orientation or mode through the connected switch or mux providers in order.",
+      "context": "Use the context allowed by the providers, typically sleepable. Pass a valid mode state and keep any private state data live through the call.",
+      "lifetime": "The caller retains its consumer handle. Earlier providers may already have changed when a later callback fails.",
+      "returns": "Returns zero for an absent or error handle, disabled TYPEC or completion. Each provider can decline with -EOPNOTSUPP. The first other nonzero result is returned."
+    },
+    {
+      "id": "connector-typec-switch-mux-private-data",
+      "names": [
+        "typec_switch_get_drvdata",
+        "typec_switch_set_drvdata",
+        "typec_mux_get_drvdata",
+        "typec_mux_set_drvdata"
+      ],
+      "role": "Read or write a registered orientation switch or mode mux provider's private pointer.",
+      "context": "Pass the provider device returned by registration.",
+      "lifetime": "The callback driver owns and protects the data. The accessors acquire no reference.",
+      "returns": "Get returns the stored pointer and set returns no value. With TYPEC disabled, get returns ERR_PTR(-EOPNOTSUPP) and set is a no-op."
+    },
+    {
+      "id": "connector-typec-retimer-provider",
+      "names": [
+        "typec_retimer_register",
+        "typec_retimer_unregister",
+        "typec_retimer_get_drvdata"
+      ],
+      "role": "Register or unregister a Type-C retimer provider and retrieve its private pointer.",
+      "context": "Register in sleepable context with a descriptor containing a set callback.",
+      "lifetime": "Keep the provider data and callback live for consumers. The private pointer is borrowed by the getter.",
+      "returns": "Registration returns a retimer or ERR_PTR, including -EINVAL without a descriptor or callback. Unregister is void and ignores NULL and error pointers. Get_drvdata returns the provider's stored pointer."
+    },
+    {
+      "id": "connector-typec-retimer-consumer",
+      "names": [
+        "fwnode_typec_retimer_get",
+        "typec_retimer_get",
+        "typec_retimer_put"
+      ],
+      "role": "Obtain or release a retimer connected through the retimer-switch firmware link.",
+      "context": "Look up from a firmware node or the firmware node of a device in sleepable context.",
+      "lifetime": "Successful lookup holds device and provider module references until typec_retimer_put.",
+      "returns": "Get returns a retimer, NULL for no link, or ERR_PTR(-EPROBE_DEFER) for a matching link with no registered provider. Put is void and ignores NULL and error pointers."
+    },
+    {
+      "id": "connector-typec-retimer-set",
+      "names": [
+        "typec_retimer_set"
+      ],
+      "role": "Apply a mode and state through the retimer provider.",
+      "context": "Use the context allowed by the provider and keep the supplied state valid through the call.",
+      "lifetime": "The caller retains its consumer reference and owns state data.",
+      "returns": "Returns zero for a NULL or error handle or the provider callback result."
+    },
+    {
+      "id": "connector-tcpci-port-lifecycle",
+      "names": [
+        "tcpci_register_port",
+        "tcpci_unregister_port",
+        "tcpci_get_tcpm_port"
+      ],
+      "role": "Adapt a TCPCI register interface to a TCPM port and return the associated policy-engine port.",
+      "context": "Use sleepable probe or teardown context. Supply a live regmap and controller data with any required callbacks.",
+      "lifetime": "The TCPCI object is devres-managed and retains the controller data. Unregister the port and release its firmware-node reference before devres teardown. Quiesce the IRQ first. The get helper lends the existing port pointer.",
+      "returns": "Register returns the TCPCI pointer or ERR_PTR from allocation, configuration or TCPM setup. Unregister is void. Get returns the borrowed TCPM pointer for a successfully registered TCPCI instance."
+    },
+    {
+      "id": "connector-tcpci-alert",
+      "names": [
+        "tcpci_irq"
+      ],
+      "role": "Process TCPCI alerts, read received messages, acknowledge bits and report events to TCPM.",
+      "context": "Call from a threaded interrupt or another sleepable handler because regmap accesses can sleep.",
+      "lifetime": "Only run while the TCPCI and TCPM port remain live. Received messages are copied by TCPM when it queues them.",
+      "returns": "Returns IRQ_HANDLED if the initially read status intersects the alert mask and IRQ_NONE otherwise. It drains masked alerts before returning."
+    },
+    {
+      "id": "connector-tcpci-cc-decode",
+      "names": [
+        "tcpc_presenting_rd",
+        "tcpci_to_typec_cc"
+      ],
+      "role": "Decode TCPCI role-control and connection-status values.",
+      "context": "Pass the role-control register and a CC1 or CC2 token to tcpc_presenting_rd. For tcpci_to_typec_cc, pass the CC code and whether the port is sinking.",
+      "lifetime": "Both helpers operate on scalar register values.",
+      "returns": "tcpc_presenting_rd is true for the specified pin's Rd setting when DRP toggling is disabled. tcpci_to_typec_cc maps sink values to the three Rp levels, source values to Ra or Rd, and other values to open."
+    },
+    {
+      "id": "connector-tcpm-port-lifecycle",
+      "names": [
+        "tcpm_register_port",
+        "tcpm_unregister_port"
+      ],
+      "role": "Register a TCPM policy engine with a controller callback table and tear it down.",
+      "context": "Use sleepable context. Supply the firmware node and the required CC, VBUS, polarity, VCONN, receive, transmit and role operations.",
+      "lifetime": "The port is devres-managed, retains tcpc by pointer and owns worker, timer and Type-C registration state. Stop incoming controller events before unregister so they cannot queue against a torn-down worker.",
+      "returns": "Register returns the port or ERR_PTR, including -EINVAL for absent required operations. Unregister returns no value after quiescing internal work and releasing port registrations."
+    },
+    {
+      "id": "connector-tcpm-controller-events",
+      "names": [
+        "tcpm_cc_change",
+        "tcpm_vbus_change",
+        "tcpm_pd_hard_reset",
+        "tcpm_sink_frs",
+        "tcpm_sourcing_vbus",
+        "tcpm_port_clean",
+        "tcpm_port_error_recovery"
+      ],
+      "role": "Queue controller notifications for the TCPM policy worker.",
+      "context": "Call from a threaded interrupt or another compatible controller context with a live port. The worker samples CC and VBUS later and handles FRS only in sink-ready state.",
+      "lifetime": "Events carry no caller buffer and may coalesce. The PD hard-reset helper replaces the pending event mask. All others OR their bit into it.",
+      "returns": "Returns no value. The change, recovery or transition occurs asynchronously."
+    },
+    {
+      "id": "connector-tcpm-pd-receive",
+      "names": [
+        "tcpm_pd_receive"
+      ],
+      "role": "Submit one received PD message and its SOP type for asynchronous policy processing.",
+      "context": "Provide a complete readable struct pd_message. Queuing uses an atomic allocation.",
+      "lifetime": "TCPM copies the whole message into a worker-owned event. The caller can reuse its message buffer when the function returns.",
+      "returns": "Returns no value. Allocation failure drops the event."
+    },
+    {
+      "id": "connector-tcpm-pd-tx-complete",
+      "names": [
+        "tcpm_pd_transmit_complete"
+      ],
+      "role": "Report completion and the result of the controller's active PD transmission.",
+      "context": "Call from the controller completion path with a live port. Use sleepable context because CONFIG_DEBUG_FS logging can take a mutex and allocate.",
+      "lifetime": "TCPM stores the status and signals its transmitter completion. The controller must associate the callback with the outstanding operation.",
+      "returns": "Returns no value."
+    },
+    {
+      "id": "connector-tcpm-reinitialize-controller",
+      "names": [
+        "tcpm_tcpc_reset"
+      ],
+      "role": "Reinitialize TCPM state after its TCPC has reset.",
+      "context": "Use sleepable context that can take the TCPM port mutex.",
+      "lifetime": "The synchronous initialization uses the registered controller and leaves the port object in place.",
+      "returns": "Returns no value."
+    },
+    {
+      "id": "connector-tcpm-toggling-state",
+      "names": [
+        "tcpm_port_is_toggling"
+      ],
+      "role": "Report whether a dual-role TCPM port is in the toggling state.",
+      "context": "Call with a live port. Treat the result as a state snapshot.",
+      "lifetime": "The accessor takes no reference or lock.",
+      "returns": "Returns true only when the port type is DRP and the TCPM state is TOGGLING."
+    },
+    {
+      "id": "connector-ucsi-object-lifecycle",
+      "names": [
+        "ucsi_create",
+        "ucsi_destroy"
+      ],
+      "role": "Allocate or free the UCSI transport-facing core object.",
+      "context": "Use sleepable context and a complete operations table with version, CCI read and poll, message read and both control operations.",
+      "lifetime": "The object retains the device and operations pointers. Stop transport notifications and unregister a registered interface before destroy, which frees the object and removes its debugfs entries.",
+      "returns": "Create returns the object or ERR_PTR(-EINVAL) for absent required callbacks or ERR_PTR(-ENOMEM). Destroy returns no value."
+    },
+    {
+      "id": "connector-ucsi-interface-registration",
+      "names": [
+        "ucsi_register",
+        "ucsi_unregister"
+      ],
+      "role": "Start UCSI initialization or stop work, disable notifications and unregister discovered connectors.",
+      "context": "Use sleepable context with the underlying operations and notification transport live.",
+      "lifetime": "Registration queues deferred initialization. Unregister synchronously cancels initialization, resume and connector work and frees the connector array. The UCSI core object remains owned by the caller.",
+      "returns": "Register returns zero when queued, -ENODEV for a zero version or the transport version-read error. Unregister is void and ignores the result of disabling notifications."
+    },
+    {
+      "id": "connector-ucsi-power-management",
+      "names": [
+        "ucsi_suspend",
+        "ucsi_resume"
+      ],
+      "role": "Pause UCSI initialization and connector work for suspend and schedule state refresh on resume.",
+      "context": "Use sleepable power-management context, especially because suspend synchronously cancels work.",
+      "lifetime": "A live UCSI object and transport are needed through resume processing. Resume queues work only after connectors have been allocated.",
+      "returns": "Both helpers return zero. A successful resume return can precede hardware state refresh."
+    },
+    {
+      "id": "connector-ucsi-private-data",
+      "names": [
+        "ucsi_get_drvdata",
+        "ucsi_set_drvdata"
+      ],
+      "role": "Access a UCSI transport's private pointer.",
+      "context": "Pass a live UCSI object and arrange synchronization if updates can race.",
+      "lifetime": "The transport owns the pointed-to data and protects its lifetime during callbacks.",
+      "returns": "Get returns the stored pointer. Set returns no value."
+    },
+    {
+      "id": "connector-ucsi-command",
+      "names": [
+        "ucsi_send_command"
+      ],
+      "role": "Issue a UCSI command through the PPM, handle status and acknowledge completion.",
+      "context": "Use sleepable context for the mutex and synchronous transport. Size optional response storage for the command and transport version.",
+      "lifetime": "The caller retains response storage. The PPM lock serializes command, acknowledge and error-status operations. A successful return is the length reported by CCI and callers must interpret it with the supplied buffer size.",
+      "returns": "Returns the reported message length, including zero for no response, or a negative errno from size validation, transport, command completion, busy cancellation, acknowledge or mapped firmware error."
+    },
+    {
+      "id": "connector-ucsi-common-sync",
+      "names": [
+        "ucsi_sync_control_common"
+      ],
+      "role": "Implement a synchronous transport operation using asynchronous submission and notification-driven completion.",
+      "context": "Use sleepable context and serialize calls, since a single completion and pending bits represent the active operation. Supply CCI storage whenever supplying response data.",
+      "lifetime": "The caller owns response buffers. The transport must deliver matching CCI notifications while the helper waits.",
+      "returns": "Returns the submission or read callback result, or -ETIMEDOUT after a five-second wait. A returned status word still needs UCSI protocol interpretation."
+    },
+    {
+      "id": "connector-ucsi-notification",
+      "names": [
+        "ucsi_notify_common",
+        "ucsi_connector_change"
+      ],
+      "role": "Receive CCI notifications, complete a pending command or acknowledge, and queue connector change processing.",
+      "context": "Call with a live transport and core object. Connector indices are one-based.",
+      "lifetime": "The notification helpers queue work against stored connectors. Stop delivering notifications before connector teardown.",
+      "returns": "Returns no value. The common helper ignores BUSY status. Connector changes can be skipped for disabled notifications, invalid connector numbers or an already pending event."
+    },
+    {
+      "id": "connector-usb4-acpi-negotiation",
+      "names": [
+        "osc_sb_native_usb4_support_confirmed",
+        "osc_sb_native_usb4_control"
+      ],
+      "role": "Expose ACPI's reported USB4 native support and control granted to the OS.",
+      "context": "Read after ACPI system-bus and USB4 _OSC negotiation. The support bit and native control mask describe separate negotiation results.",
+      "lifetime": "These are exported global values that kernel ACPI setup populates.",
+      "returns": "The bool reports whether USB4 support was acknowledged. The u32 reports the granted USB3, DisplayPort, PCIe tunneling and XDomain control bits."
+    },
+    {
+      "id": "connector-usb4-usb3-port-match",
+      "names": [
+        "usb4_usb3_port_match"
+      ],
+      "role": "Check whether USB3 firmware metadata points to the same native host interface and port index as a USB4 port device.",
+      "context": "Supply a live USB4 port device and USB3 port firmware node with usb4-host-interface and usb4-port-number properties.",
+      "lifetime": "The helper drops its temporary firmware-node reference before returning.",
+      "returns": "Returns true for a matching port and false for mismatch, missing firmware metadata or a build where CONFIG_USB4 is unreachable."
+    },
+    {
+      "id": "connector-usb4-physical-port-index",
+      "names": [
+        "tb_phy_port_from_link"
+      ],
+      "role": "Map a one-based Thunderbolt link number to a physical port index.",
+      "context": "Supply a valid nonzero link number.",
+      "lifetime": "This scalar calculation owns no resources.",
+      "returns": "Returns the zero-based index obtained by grouping TB_LINKS_PER_PHY_PORT consecutive links."
+    },
+    {
+      "id": "connector-usb4-device-identity",
+      "names": [
+        "tb_service_type",
+        "tb_xdomain_type",
+        "tb_is_service",
+        "tb_is_xdomain",
+        "tb_to_service",
+        "tb_to_xdomain",
+        "tb_service_parent"
+      ],
+      "role": "Identify Thunderbolt service and XDomain devices and obtain their typed instance pointers.",
+      "context": "Pass a live device or service. Service parent lookup treats the parent as an XDomain only when the type matches.",
+      "lifetime": "Type descriptors have static lifetime. All returned instance pointers are borrowed.",
+      "returns": "The is helpers return a type match. The to helpers and tb_service_parent return the corresponding object or NULL on type mismatch."
+    },
+    {
+      "id": "connector-usb4-service-reference",
+      "names": [
+        "tb_service_get",
+        "tb_service_put",
+        "tb_xdomain_get",
+        "tb_xdomain_put"
+      ],
+      "role": "Acquire or release a device reference on a Thunderbolt service or XDomain.",
+      "context": "Start with a live object or NULL.",
+      "lifetime": "Every non-NULL get increments the embedded device reference. Match it with the corresponding put.",
+      "returns": "Get returns the input pointer. Put is void and ignores NULL."
+    },
+    {
+      "id": "connector-usb4-service-driver",
+      "names": [
+        "TB_SERVICE",
+        "tb_register_service_driver",
+        "tb_unregister_service_driver"
+      ],
+      "role": "Populate a Thunderbolt service ID match entry and bind or unbind a service driver on the Thunderbolt bus.",
+      "context": "Use TB_SERVICE in an ID table initializer with a protocol key and ID. Register and unregister in sleepable driver-model context.",
+      "lifetime": "Keep the registered driver, its callbacks and its ID table live until unregister.",
+      "returns": "TB_SERVICE supplies both match flags and the corresponding fields. Register returns the driver_register result. Unregister is void."
+    },
+    {
+      "id": "connector-usb4-service-private-data",
+      "names": [
+        "tb_service_get_drvdata",
+        "tb_service_set_drvdata"
+      ],
+      "role": "Read or write the Thunderbolt service driver's private pointer.",
+      "context": "Use a live service object and synchronize concurrent use.",
+      "lifetime": "The service driver owns the data. No extra reference is acquired on get.",
+      "returns": "Get returns the stored pointer and set is void."
+    },
+    {
+      "id": "connector-usb4-xdomain-lookup",
+      "names": [
+        "tb_xdomain_find_by_uuid",
+        "tb_xdomain_find_by_route",
+        "tb_xdomain_find_by_uuid_locked",
+        "tb_xdomain_find_by_route_locked"
+      ],
+      "role": "Locate an XDomain by remote UUID or nonzero route in the Thunderbolt topology, including peers still in handshake.",
+      "context": "Hold tb->lock when calling the plain variants. The _locked variants acquire and release it internally and require sleepable context.",
+      "lifetime": "Each successful lookup takes an XDomain device reference that the caller releases with tb_xdomain_put.",
+      "returns": "Returns the referenced XDomain or NULL."
+    },
+    {
+      "id": "connector-usb4-xdomain-request",
+      "names": [
+        "tb_xdomain_request"
+      ],
+      "role": "Send a control-channel message and wait for a matching XDomain response.",
+      "context": "Use sleepable context with one active synchronous request per target. Set the expected response size and packet type and supply the timeout in milliseconds.",
+      "lifetime": "Keep request and response buffers valid through return. Timeout cancels and drains the internal request before returning.",
+      "returns": "Returns zero on success or a negative error such as -ENOMEM, -ETIMEDOUT or -EIO for an error response."
+    },
+    {
+      "id": "connector-usb4-xdomain-response",
+      "names": [
+        "tb_xdomain_response"
+      ],
+      "role": "Send an XDomain control-channel reply without waiting for a reply of its own.",
+      "context": "Use sleepable context because queueing allocates control and DMA storage. Use a packet length in bytes divisible by four.",
+      "lifetime": "The transmit path copies the reply into its DMA buffer during submission, so caller storage can be reused after return.",
+      "returns": "Returns zero on accepted submission or a negative allocation, packet or channel error."
+    },
+    {
+      "id": "connector-usb4-xdomain-protocol-handler",
+      "names": [
+        "tb_register_protocol_handler",
+        "tb_unregister_protocol_handler"
+      ],
+      "role": "Install or remove a callback for incoming XDomain packets with a given protocol UUID.",
+      "context": "Use sleepable context because the global handler list has a mutex. Dispatch calls the handler with that mutex dropped.",
+      "lifetime": "Registration retains the handler, UUID, private data and callback. Arrange for in-flight callbacks to quiesce before freeing them because unregister only unlinks the handler.",
+      "returns": "Register returns -EINVAL for missing UUID or callback or for the reserved discovery UUID, and zero otherwise. Unregister is void."
+    },
+    {
+      "id": "connector-usb4-xdomain-hopids",
+      "names": [
+        "tb_xdomain_alloc_in_hopid",
+        "tb_xdomain_alloc_out_hopid",
+        "tb_xdomain_release_in_hopid",
+        "tb_xdomain_release_out_hopid"
+      ],
+      "role": "Allocate or release an incoming or outgoing tunnel HopID for an XDomain.",
+      "context": "Allocate in sleepable context. A negative preferred ID selects the protocol minimum as a starting point. The input limit is local and the output limit is remote.",
+      "lifetime": "Keep the allocated ID reserved while the path uses it and release it in the matching direction after teardown.",
+      "returns": "Allocators return a HopID at or above the preferred value or a negative errno, including -EINVAL for an invalid range and -ENOSPC for exhaustion. Releases return no value."
+    },
+    {
+      "id": "connector-usb4-xdomain-paths",
+      "names": [
+        "tb_xdomain_enable_paths",
+        "tb_xdomain_disable_paths",
+        "tb_xdomain_disable_all_paths"
+      ],
+      "role": "Ask the active connection manager to install or remove DMA forwarding paths for an XDomain.",
+      "context": "Use sleepable context with live XDomain and ring resources. Enable uses -1 for an unused direction. Disable uses -1 as a wildcard and the all-paths wrapper uses it for every argument.",
+      "lifetime": "Keep HopIDs and rings allocated while their paths are active. Stop using the rings for the disabled paths before releasing resources.",
+      "returns": "Returns zero or the connection manager's negative error, including -ENOTSUPP if the manager lacks the requested operation."
+    },
+    {
+      "id": "connector-usb4-xdomain-lane-bonding",
+      "names": [
+        "tb_xdomain_lane_bonding_enable",
+        "tb_xdomain_lane_bonding_disable"
+      ],
+      "role": "Enable or disable lane bonding at the XDomain's downstream port and update credit and link properties.",
+      "context": "Use sleepable context, since the helpers program link ports and wait for a target link width.",
+      "lifetime": "The caller protects topology and serializes policy changes. Enabling can leave a second lane enabled after a later failure.",
+      "returns": "Enable returns zero, -ENODEV without a second lane, -ENOTCONN when it fails to connect, or a hardware or wait error. Disable is void and logs a width timeout before continuing."
+    },
+    {
+      "id": "connector-usb4-property-directory-lifecycle",
+      "names": [
+        "tb_property_create_dir",
+        "tb_property_copy_dir",
+        "tb_property_parse_dir",
+        "tb_property_free_dir"
+      ],
+      "role": "Create, duplicate, parse or recursively release a Thunderbolt XDomain property directory.",
+      "context": "Use sleepable context for allocation. Parse requires readable root-directory header and block storage with length expressed in dwords.",
+      "lifetime": "Creation copies an optional UUID. Copy and parse produce separately owned directory trees. Free releases the directory and its attached descendants.",
+      "returns": "Create, copy and parse return a directory or NULL on failure. Copy also returns NULL for a NULL source. Free is void and accepts NULL."
+    },
+    {
+      "id": "connector-usb4-property-format",
+      "names": [
+        "tb_property_format_dir"
+      ],
+      "role": "Serialize an XDomain property tree into its packed dword block.",
+      "context": "Supply a stable property directory and caller-owned output buffer sized in dwords, or pass NULL to query the required size.",
+      "lifetime": "The directory remains owned by the caller. Formatting can write part of a buffer before an error.",
+      "returns": "Returns the required number of dwords for a NULL output, zero after formatting or -EINVAL for bounds errors."
+    },
+    {
+      "id": "connector-usb4-property-values",
+      "names": [
+        "tb_property_add_immediate",
+        "tb_property_add_data",
+        "tb_property_add_text"
+      ],
+      "role": "Append a scalar, copied binary payload or copied NUL-terminated text to a property directory.",
+      "context": "Use sleepable context and a non-NULL key no longer than TB_PROPERTY_KEY_SIZE. Serialize mutations of the directory.",
+      "lifetime": "The parent owns the new property and its copy. Binary and text buffers are zero-padded to a dword boundary.",
+      "returns": "Returns zero, -EINVAL for an invalid key or -ENOMEM for allocation failure."
+    },
+    {
+      "id": "connector-usb4-property-subdirectory",
+      "names": [
+        "tb_property_add_dir",
+        "tb_property_remove"
+      ],
+      "role": "Attach a child directory or remove an individual property entry from its parent.",
+      "context": "Add in sleepable context with a non-NULL key of valid length. Mutate the property list only when readers are excluded.",
+      "lifetime": "A parent recursively frees any directory still attached. Remove frees only the property entry, so retain and release its child directory or data allocation separately after removal.",
+      "returns": "Add returns zero, -EINVAL for an invalid key or -ENOMEM. Remove returns no value and invalidates the entry pointer."
+    },
+    {
+      "id": "connector-usb4-property-iteration",
+      "names": [
+        "tb_property_find",
+        "tb_property_get_next",
+        "tb_property_for_each"
+      ],
+      "role": "Find a property by key and type or traverse a directory in list order.",
+      "context": "Keep the list stable. A NULL previous pointer starts iteration and a non-NULL previous pointer must still belong to this directory.",
+      "lifetime": "Property pointers are borrowed from the directory.",
+      "returns": "Find returns the first match or NULL. Get_next returns the next entry or NULL for an empty list or at the end. The macro expands to the corresponding loop."
+    },
+    {
+      "id": "connector-usb4-property-publication",
+      "names": [
+        "tb_register_property_dir",
+        "tb_unregister_property_dir"
+      ],
+      "role": "Publish a service directory in the local XDomain property block and notify peers to refresh.",
+      "context": "Use sleepable context and a key of at most eight characters. Unregister with the same key and directory pointer.",
+      "lifetime": "Registration links the existing directory. Keep it live while published. Unregister removes the link and the caller can then free the directory.",
+      "returns": "Register returns zero, -EAGAIN before the root directory is available, -EINVAL for invalid key, -EEXIST for a duplicate directory key or -ENOMEM. Unregister returns no value."
+    },
+    {
+      "id": "connector-usb4-ring-allocation",
+      "names": [
+        "tb_ring_alloc_rx",
+        "tb_ring_alloc_tx",
+        "tb_ring_free"
+      ],
+      "role": "Allocate or release a Thunderbolt NHI DMA descriptor ring and HopID slot.",
+      "context": "Use sleepable context for coherent DMA and IRQ setup. Request a valid HopID or a free dynamic HopID with -1. An RX start-poll callback runs with NHI and ring spinlocks held.",
+      "lifetime": "The ring retains NHI and any polling callback data. Stop an active ring and quiesce external polling before freeing it.",
+      "returns": "Allocators return a ring or NULL for DMA, allocation, IRQ or HopID errors. Free is void and warns if the ring is still running."
+    },
+    {
+      "id": "connector-usb4-ring-start-stop",
+      "names": [
+        "tb_ring_start",
+        "tb_ring_stop"
+      ],
+      "role": "Program and start a Thunderbolt NHI DMA ring or stop a previously running ring.",
+      "context": "Call with local interrupts enabled for the spin_lock_irq sections. Stop requires sleepable context because it flushes completion work.",
+      "lifetime": "Stop normally disables the hardware ring and IRQ, resets indices and drains outstanding frames through their cancellation callbacks. The allocated ring remains available for restart.",
+      "returns": "Both are void. Repeated start or stop warns, and an NHI marked going away skips hardware programming."
+    },
+    {
+      "id": "connector-usb4-ring-frame-queue",
+      "names": [
+        "__tb_ring_enqueue",
+        "tb_ring_rx",
+        "tb_ring_tx"
+      ],
+      "role": "Queue a pre-mapped transmit or receive frame on a running ring and post it when descriptor space is available.",
+      "context": "Use the matching ring direction in tb_ring_rx or tb_ring_tx. A direction mismatch warns and still delegates to enqueue.",
+      "lifetime": "Keep the frame, its list node and DMA mapping valid until callback or polling completion or until stop returns it through the cancellation path.",
+      "returns": "Returns zero on acceptance, including frames waiting for descriptor space, or -ESHUTDOWN when the ring is stopped."
+    },
+    {
+      "id": "connector-usb4-ring-poll",
+      "names": [
+        "tb_ring_poll",
+        "tb_ring_poll_complete"
+      ],
+      "role": "Reclaim a completed frame and resume polling-mode ring interrupts when a poll cycle ends.",
+      "context": "Use on a live polling ring after its start-poll notification. Stop external polling before freeing the ring.",
+      "lifetime": "Polling removes the frame, advances the ring tail and fills receive length and framing fields. Reposting through enqueue can also submit frames waiting for descriptor space.",
+      "returns": "Poll returns a frame or NULL when stopped or when the next frame is absent or incomplete. Poll_complete is void and unmasks interrupts only on a polling ring."
+    },
+    {
+      "id": "connector-usb4-ring-dma-device",
+      "names": [
+        "tb_ring_dma_device"
+      ],
+      "role": "Get the DMA device used to map payload buffers for a Thunderbolt NHI ring.",
+      "context": "Use a live ring when mapping and unmapping the corresponding frame storage.",
+      "lifetime": "The device pointer is borrowed and gains no reference.",
+      "returns": "Returns the NHI PCI device's embedded struct device."
+    },
+    {
+      "id": "connector-legacy-phy-registration",
+      "names": [
+        "usb_add_phy",
+        "usb_add_phy_dev",
+        "usb_remove_phy"
+      ],
+      "role": "Publish or remove a legacy USB PHY in the subsystem lookup list.",
+      "context": "Register in sleepable probe context with an initialized device and PHY storage. usb_add_phy expects an undefined type and enforces one PHY of the requested type. usb_add_phy_dev uses the existing type and sets the device type for charger attributes.",
+      "lifetime": "The provider owns storage and extcon and charger activity. Stop notifications and drain work before freeing the PHY. usb_remove_phy only removes the list entry.",
+      "returns": "Add returns zero or a negative errno, including -EINVAL for invalid input, -EBUSY for a duplicate type in usb_add_phy, or an extcon setup error. Remove is void and ignores NULL."
+    },
+    {
+      "id": "connector-legacy-phy-type-lookup",
+      "names": [
+        "usb_get_phy",
+        "usb_put_phy",
+        "devm_usb_get_phy"
+      ],
+      "role": "Find the first legacy PHY of a requested type and hold it for use.",
+      "context": "Use sleepable context for the devres lookup. Detect error pointers before using or putting them.",
+      "lifetime": "Successful lookups hold provider module and device references. Pair usb_get_phy with usb_put_phy. The managed variant releases its reference on consumer detach.",
+      "returns": "Lookup returns a PHY or ERR_PTR(-ENODEV), with possible -ENOMEM for managed lookup and ERR_PTR(-ENXIO) when USB_PHY is disabled. Put is void and accepts NULL."
+    },
+    {
+      "id": "connector-legacy-phy-node-lookup",
+      "names": [
+        "devm_usb_get_phy_by_node",
+        "devm_usb_get_phy_by_phandle"
+      ],
+      "role": "Find a legacy PHY by Open Firmware node or phandle and tie the reference to consumer devres.",
+      "context": "Use sleepable context. The node variant optionally installs an atomic notifier block.",
+      "lifetime": "A successful managed lookup takes device and module references until consumer detach. The node variant also unregisters its installed notifier on release, so keep the notifier block alive until then.",
+      "returns": "Returns a PHY or ERR_PTR. Disabled nodes and missing phandles give -ENODEV, unregistered available nodes give -EPROBE_DEFER, missing consumer OF node gives -EINVAL and disabled USB_PHY gives -ENXIO. Allocation and provider module acquisition can also fail."
+    },
+    {
+      "id": "connector-legacy-phy-io",
+      "names": [
+        "usb_phy_io_read",
+        "usb_phy_io_write"
+      ],
+      "role": "Access a register through a legacy USB PHY's I/O callbacks.",
+      "context": "Call in the context supported by the provider. The write helper takes the value before the register argument.",
+      "lifetime": "The caller holds the PHY and keeps any I/O transport alive through the call.",
+      "returns": "Returns the provider read or write result, or -EINVAL without the requested operation or PHY."
+    },
+    {
+      "id": "connector-legacy-phy-bringup",
+      "names": [
+        "usb_phy_init",
+        "usb_phy_shutdown"
+      ],
+      "role": "Dispatch legacy PHY initialization and shutdown operations.",
+      "context": "Use context allowed by the provider, typically sleepable at power-up or teardown.",
+      "lifetime": "Keep the PHY reference throughout use and perform shutdown for a successfully initialized PHY when done.",
+      "returns": "Init returns the provider result or zero when omitted or the PHY is NULL. Shutdown is void and skips an absent PHY or callback."
+    },
+    {
+      "id": "connector-legacy-phy-vbus",
+      "names": [
+        "usb_phy_vbus_on",
+        "usb_phy_vbus_off"
+      ],
+      "role": "Request that a legacy USB PHY start or stop supplying VBUS.",
+      "context": "Call in the context allowed by the set_vbus callback and use a live PHY when present.",
+      "lifetime": "The helpers borrow the PHY and dispatch synchronously.",
+      "returns": "Returns the provider result or zero when the PHY or callback is absent."
+    },
+    {
+      "id": "connector-legacy-phy-suspend-wakeup",
+      "names": [
+        "usb_phy_set_suspend",
+        "usb_phy_set_wakeup"
+      ],
+      "role": "Set legacy PHY suspend or wake settings.",
+      "context": "Use the power-management context required by the provider callback.",
+      "lifetime": "The caller owns the PHY reference and manages the state transition.",
+      "returns": "Each returns the provider result or zero for a NULL PHY or missing callback."
+    },
+    {
+      "id": "connector-legacy-phy-link-events",
+      "names": [
+        "usb_phy_notify_connect",
+        "usb_phy_notify_disconnect"
+      ],
+      "role": "Notify a legacy PHY provider of a USB connection or disconnection and its USB link speed.",
+      "context": "Pass the corresponding device speed and call from a context agreed with the provider.",
+      "lifetime": "The helper borrows the PHY and passes the speed synchronously.",
+      "returns": "Returns the provider result or zero when the PHY or callback is absent."
+    },
+    {
+      "id": "connector-legacy-phy-power",
+      "names": [
+        "usb_phy_set_power"
+      ],
+      "role": "Report current draw in milliamps to a legacy USB PHY and update charger current information.",
+      "context": "Use the provider callback's allowed context and pass the requested draw.",
+      "lifetime": "The helper updates charger-current state before the provider power callback. Its update can schedule work even if the provider later returns an error.",
+      "returns": "Returns zero without a PHY or provider callback, or the provider's result. The charger-current update is compiled out without USB_PHY."
+    },
+    {
+      "id": "connector-legacy-phy-charge-current",
+      "names": [
+        "usb_phy_set_charger_current",
+        "usb_phy_get_charger_current"
+      ],
+      "role": "Update the current reported for the detected charger type or read its stored current range.",
+      "context": "Use milliamp units and writable min and max output variables for get. The caller synchronizes state access and keeps the PHY live.",
+      "lifetime": "Set clamps to the charger-type maximum and schedules charger notification work when updating a known type. Get only reads the stored current limits.",
+      "returns": "Both return no value. Enabled get writes zero to both limits for an unknown type. Disabled USB_PHY provides no-op stubs, including leaving get's output variables untouched."
+    },
+    {
+      "id": "connector-legacy-phy-charge-state",
+      "names": [
+        "usb_phy_set_charger_state"
+      ],
+      "role": "Report charger detection through the legacy PHY's charger_detect callback and schedule notifications.",
+      "context": "Use context compatible with the provider's detection callback. A state change to present performs detection synchronously.",
+      "lifetime": "The caller keeps the PHY live until charger work has drained.",
+      "returns": "Returns no value. It skips unchanged state or absent detection callback and is a no-op without USB_PHY. Reporting absence sets the type to UNKNOWN_TYPE."
+    },
+    {
+      "id": "connector-legacy-phy-notifier",
+      "names": [
+        "usb_register_notifier",
+        "usb_unregister_notifier"
+      ],
+      "role": "Subscribe to or unsubscribe from a legacy USB PHY's atomic notifier chain.",
+      "context": "Register only once the PHY has initialized its notifier. Use atomic-safe callbacks and unregister from a context that can wait for active readers.",
+      "lifetime": "Keep the notifier block and callback data live until unregister completes.",
+      "returns": "Register returns the atomic notifier registration result. Unregister is void and discards the chain's status."
+    },
+    {
+      "id": "connector-legacy-phy-last-event",
+      "names": [
+        "usb_phy_set_event"
+      ],
+      "role": "Record the most recent event on a legacy USB PHY.",
+      "context": "Use a live PHY and synchronize with readers where required.",
+      "lifetime": "The update only stores a scalar field.",
+      "returns": "Returns no value and is a no-op when USB_PHY is disabled."
+    },
+    {
+      "id": "connector-legacy-phy-type-names",
+      "names": [
+        "usb_phy_type_string"
+      ],
+      "role": "Convert a legacy USB PHY type to its descriptive string.",
+      "context": "Any enum value can be passed.",
+      "lifetime": "The returned string is static storage.",
+      "returns": "Returns the USB2 or USB3 PHY label, or UNKNOWN PHY TYPE for other values."
+    },
+    {
+      "id": "connector-generic-phy-platform-device",
+      "names": [
+        "usb_phy_generic_register",
+        "usb_phy_generic_unregister"
+      ],
+      "role": "Register or remove a platform device for the generic no-op USB transceiver driver.",
+      "context": "Use sleepable controller setup or teardown context.",
+      "lifetime": "Own the returned platform-device registration and unregister it after controller use.",
+      "returns": "Register returns a platform device or ERR_PTR. With NOP_USB_XCEIV disabled, it returns NULL and unregister is a no-op. Unregister returns no value."
+    },
+    {
+      "id": "connector-generic-legacy-phy-setup",
+      "names": [
+        "usb_phy_gen_create_phy"
+      ],
+      "role": "Configure caller-owned generic legacy PHY storage and obtain optional device-managed GPIO, clock and regulator resources.",
+      "context": "Use sleepable probe context with a live device and initialized PHY storage.",
+      "lifetime": "The caller retains the enclosing structure. Resources and the OTG object use devres. The helper configures the legacy PHY and OTG fields so the caller can subsequently register the PHY.",
+      "returns": "Returns zero or negative resource, allocation or clock setup errors."
+    },
+    {
+      "id": "connector-generic-legacy-phy-power",
+      "names": [
+        "usb_gen_phy_init",
+        "usb_gen_phy_shutdown"
+      ],
+      "role": "Sequence power, clock, and reset for a generic legacy PHY instance.",
+      "context": "Use sleepable context and install the enclosing PHY instance as the device's driver data.",
+      "lifetime": "The instance uses resources obtained during setup. The regulator can already be on when init returns a clock enable failure.",
+      "returns": "Init returns zero or the clock-enable error. Regulator enable failures only log. Shutdown is void and asserts reset, disables the clock and logs regulator disable errors."
+    },
+    {
+      "id": "connector-ulpi-legacy-otg",
+      "names": [
+        "devm_otg_ulpi_create"
+      ],
+      "role": "Allocate a managed legacy USB PHY and OTG object that communicate through ULPI I/O callbacks.",
+      "context": "Use sleepable probe context. Supply the operation table and any PHY flags and set up I/O private state for the callbacks before invoking init.",
+      "lifetime": "Objects are devres-managed. Keep the callback table and hardware access path live for the PHY lifetime.",
+      "returns": "Returns the PHY or NULL for allocation failure or disabled USB_ULPI."
+    },
+    {
+      "id": "connector-ulpi-viewport-operations",
+      "names": [
+        "ulpi_viewport_access_ops"
+      ],
+      "role": "Supply legacy PHY register I/O through a controller's ULPI MMIO viewport.",
+      "context": "Set io_priv to an accessible viewport register. Serialize accesses to that single register. The callbacks poll atomically for each wake and transfer.",
+      "lifetime": "The static operations table borrows the controller mapping through the PHY.",
+      "returns": "Read returns a byte or polling error. Write returns zero or the polling error. The table is present with USB_ULPI_VIEWPORT."
+    },
+    {
+      "id": "connector-ulpi-register-aliases",
+      "names": [
+        "ULPI_SET",
+        "ULPI_CLR"
+      ],
+      "role": "Calculate the set-bit and clear-bit aliases of a ULPI register.",
+      "context": "Use an address that supports these aliases.",
+      "lifetime": "These macros perform scalar arithmetic.",
+      "returns": "Returns the address plus one for ULPI_SET or plus two for ULPI_CLR."
+    },
+    {
+      "id": "connector-ulpi-bus-interface",
+      "names": [
+        "ulpi_register_interface",
+        "ulpi_unregister_interface"
+      ],
+      "role": "Discover and register a controller's ULPI interface on the ULPI bus or tear it down.",
+      "context": "Use sleepable driver setup or teardown context with a live parent and read and write operations. Registration reads device identification through the access callbacks.",
+      "lifetime": "Keep the callback table and controller access resources live until unregister. Unregister removes debugfs and drops the device registration.",
+      "returns": "Register returns a ULPI device or ERR_PTR from allocation, identification or registration. Unregister is void and requires a successfully registered interface."
+    },
+    {
+      "id": "connector-ulpi-bus-driver",
+      "names": [
+        "__ulpi_register_driver",
+        "ulpi_register_driver",
+        "ulpi_unregister_driver",
+        "module_ulpi_driver"
+      ],
+      "role": "Register a ULPI driver or generate the load and unload hooks for doing so.",
+      "context": "Use sleepable driver-model context with a probe callback. The convenience macro passes THIS_MODULE and module_ulpi_driver generates init and exit.",
+      "lifetime": "Keep the driver object, callbacks and ID table live until unregister.",
+      "returns": "Register returns the driver registration status or -EINVAL for absent probe. Unregister is void. The module helper emits declarations."
+    },
+    {
+      "id": "connector-ulpi-bus-container",
+      "names": [
+        "to_ulpi_dev",
+        "to_ulpi_driver"
+      ],
+      "role": "Convert an embedded device or driver member pointer to its owning ULPI structure.",
+      "context": "Use pointers known to be the embedded members of ULPI objects.",
+      "lifetime": "The conversion takes no reference.",
+      "returns": "Returns the calculated enclosing object pointer."
+    },
+    {
+      "id": "connector-ulpi-private-data",
+      "names": [
+        "ulpi_get_drvdata",
+        "ulpi_set_drvdata"
+      ],
+      "role": "Access or change a ULPI device's private driver pointer.",
+      "context": "Use a live device and provide any synchronization required by the caller.",
+      "lifetime": "The caller manages the private data and gains no reference through a read.",
+      "returns": "Get returns the stored pointer. Set returns no value."
+    },
+    {
+      "id": "connector-ulpi-register-io",
+      "names": [
+        "ulpi_read",
+        "ulpi_write"
+      ],
+      "role": "Dispatch byte register access via a ULPI interface's controller operations.",
+      "context": "Pass a live interface and call in the context supported by its controller access callbacks.",
+      "lifetime": "The call borrows the interface and its parent until the synchronous I/O completes.",
+      "returns": "Returns the controller read or write result, usually a byte for a successful read, zero for a successful write or a negative errno."
+    },
+    {
+      "id": "connector-ulpi-generic-phy-binding",
+      "names": [
+        "ulpi_phy_create",
+        "ulpi_phy_destroy"
+      ],
+      "role": "Create or destroy a generic PHY under a ULPI device and bind it to the controller's usb2-phy lookup name.",
+      "context": "Use sleepable context and provide the PHY operations. The lookup identifies the parent controller by its device name.",
+      "lifetime": "Creation publishes a PHY plus lookup entry. Destroy removes the lookup before destroying the PHY.",
+      "returns": "Create returns a PHY or ERR_PTR, cleaning up the PHY when lookup setup fails. Destroy is void."
+    },
+    {
+      "id": "connector-isp1301-client",
+      "names": [
+        "isp1301_get_client"
+      ],
+      "role": "Find the ISP1301 transceiver I2C client from an OF node or the legacy singleton.",
+      "context": "Use while transceiver lookup and attachment are valid. The singleton is a fallback when the node lookup yields no client.",
+      "lifetime": "A non-NULL return holds a device reference. Release it with put_device on the client device.",
+      "returns": "Returns the referenced I2C client or NULL."
+    },
+    {
+      "id": "connector-am335x-phy-control",
+      "names": [
+        "am335x_get_phy_control"
+      ],
+      "role": "Resolve the AM335x control-module PHY operations through the ti,ctrl_mod phandle.",
+      "context": "Use in the controller's probe path with its OF device node.",
+      "lifetime": "The lookup drops its node and platform device references before returning. The control operations pointer is borrowed from the provider.",
+      "returns": "Returns the control operations or NULL if firmware link, platform device or driver data is absent."
+    },
+    {
+      "id": "connector-omap-control-usb-mode",
+      "names": [
+        "omap_control_usb_set_mode"
+      ],
+      "role": "Program the OMAP OTGHS control device for host, peripheral or disconnected signalling.",
+      "context": "Use a live control device with initialized driver data and the corresponding OMAP control USB mode.",
+      "lifetime": "The helper borrows control-device storage and applies register changes synchronously.",
+      "returns": "Returns no value. Unsupported device types or modes, error or NULL devices, and disabled OMAP_CONTROL_PHY have no effect."
+    },
+    {
+      "id": "connector-omap-usb2-comparator",
+      "names": [
+        "omap_usb2_set_comparator"
+      ],
+      "role": "Attach or clear the PHY comparator pointer on the legacy OMAP USB2 PHY.",
+      "context": "Call when the registered legacy USB2 PHY is the OMAP instance and keep any supplied comparator valid while installed.",
+      "lifetime": "The helper stores the pointer directly and leaves its successful usb_get_phy reference held in this release.",
+      "returns": "Returns zero on update or -ENODEV for lookup failure or disabled OMAP_USB2."
+    },
+    {
+      "id": "connector-omap-legacy-phy-container",
+      "names": [
+        "phy_to_omapusb"
+      ],
+      "role": "Recover the OMAP-specific PHY object from its embedded legacy USB PHY.",
+      "context": "Supply a legacy PHY known to be embedded in a struct omap_usb.",
+      "lifetime": "The caller must hold the PHY lifetime.",
+      "returns": "Returns the enclosing object without taking a reference."
+    },
+    {
+      "id": "connector-sun4i-usb-squelch",
+      "names": [
+        "sun4i_usb_phy_set_squelch_detect"
+      ],
+      "role": "Toggle receiver squelch detection in an Allwinner sun4i USB PHY.",
+      "context": "Use a live sun4i PHY with its register interface accessible.",
+      "lifetime": "The PHY owns its hardware state and the helper serializes register writes internally.",
+      "returns": "Returns no value."
+    },
+    {
+      "id": "connector-tegra-pad-controller-reference",
+      "names": [
+        "tegra_xusb_padctl_get",
+        "tegra_xusb_padctl_put"
+      ],
+      "role": "Look up or release the Tegra XUSB pad controller linked to a consumer.",
+      "context": "Use the consumer's nvidia,xusb-padctl phandle and a valid provider. Call put only on a successful result or NULL.",
+      "lifetime": "The lookup transfers the platform device reference to the caller until tegra_xusb_padctl_put.",
+      "returns": "Get returns a pad controller or ERR_PTR(-EINVAL) for missing phandle, ERR_PTR(-ENODEV) for missing device or ERR_PTR(-EPROBE_DEFER) for absent provider driver data. Put is void."
+    },
+    {
+      "id": "connector-tegra-pad-controller-soc",
+      "names": [
+        "tegra124_xusb_padctl_soc",
+        "tegra186_xusb_padctl_soc",
+        "tegra194_xusb_padctl_soc",
+        "tegra210_xusb_padctl_soc",
+        "tegra234_xusb_padctl_soc"
+      ],
+      "role": "Describe the pad layout, port counts and provider operations for each Tegra generation.",
+      "context": "These constant objects are selected by the pad controller match table for the corresponding SoC configuration.",
+      "lifetime": "The descriptors and their referenced operations have static storage.",
+      "returns": "These are data symbols. Controller features depend on the operations present in the selected descriptor."
+    },
+    {
+      "id": "connector-tegra-usb3-pad-controls",
+      "names": [
+        "tegra_xusb_padctl_usb3_save_context",
+        "tegra_xusb_padctl_usb3_set_lfps_detect"
+      ],
+      "role": "Save hardware USB3 lane tuning context or select LFPS detection for a USB3 port.",
+      "context": "Pass a live pad controller and valid USB3 port index from the controller's firmware. Use the power-management path allowed by the SoC.",
+      "lifetime": "Save updates controller-owned port state and LFPS changes lane hardware state. Both borrow the pad controller handle.",
+      "returns": "Returns the SoC result or -ENOSYS when the operation is missing. The supplied implementations return -ENODEV for a missing port."
+    },
+    {
+      "id": "connector-tegra-hsic-idle",
+      "names": [
+        "tegra_xusb_padctl_hsic_set_idle"
+      ],
+      "role": "Set or clear the HSIC pad's idle termination state.",
+      "context": "Use a live pad controller and valid HSIC index.",
+      "lifetime": "The SoC callback changes pad state in place. The caller retains the pad controller reference.",
+      "returns": "Returns the SoC result or -ENOSYS without an HSIC operation."
+    },
+    {
+      "id": "connector-tegra-wake-and-sleepwalk",
+      "names": [
+        "tegra_xusb_padctl_enable_phy_sleepwalk",
+        "tegra_xusb_padctl_disable_phy_sleepwalk",
+        "tegra_xusb_padctl_enable_phy_wake",
+        "tegra_xusb_padctl_disable_phy_wake"
+      ],
+      "role": "Configure low-power link monitoring for a Tegra XUSB PHY lane.",
+      "context": "Use an initialized Tegra PHY in sleepable power-management context. Enable sleepwalk supplies the device speed used to configure the lane.",
+      "lifetime": "Callbacks use the lane extracted from PHY driver data. Keep the PHY and pad controller live and pair enable with disable when changing power state.",
+      "returns": "Returns the lane callback result or -EOPNOTSUPP without the requested operation."
+    },
+    {
+      "id": "connector-tegra-wake-status",
+      "names": [
+        "tegra_xusb_padctl_remote_wake_detected"
+      ],
+      "role": "Read remote wake status through a Tegra XUSB PHY lane.",
+      "context": "Pass a live initialized Tegra PHY and use the context allowed by its lane operation.",
+      "lifetime": "The helper borrows the caller-held PHY.",
+      "returns": "Returns the lane callback's wake status, or false without a callback."
+    },
+    {
+      "id": "connector-tegra-vbus-override",
+      "names": [
+        "tegra_xusb_padctl_set_vbus_override"
+      ],
+      "role": "Set the SoC's XUSB VBUS override bit or state.",
+      "context": "Use a live pad controller and the role or power path appropriate for the SoC.",
+      "lifetime": "The provider changes pad controller state in place.",
+      "returns": "Returns the SoC operation result or -ENOTSUPP without VBUS override support."
+    },
+    {
+      "id": "connector-tegra-utmi-reset",
+      "names": [
+        "tegra_phy_xusb_utmi_port_reset"
+      ],
+      "role": "Perform the SoC-specific reset handling for an XUSB UTMI port.",
+      "context": "Use a live Tegra UTMI PHY with lane data and accessible pad hardware.",
+      "lifetime": "The helper dispatches to the PHY's pad controller and uses caller-owned PHY lifetime.",
+      "returns": "Returns -ENOTSUPP without the SoC operation. Tegra210 returns one if it toggled VBUS override to clear a detected condition and zero otherwise."
+    },
+    {
+      "id": "connector-tegra-utmi-pad-power",
+      "names": [
+        "tegra_phy_xusb_utmi_pad_power_on",
+        "tegra_phy_xusb_utmi_pad_power_down"
+      ],
+      "role": "Enable or disable the UTMI pad through the SoC-specific PHY power operation.",
+      "context": "Pass a Tegra UTMI PHY and use the provider's power context, which can sleep.",
+      "lifetime": "The caller owns PHY lifetime and pairs the power operations for its own enable cycle.",
+      "returns": "Returns no value. A NULL PHY or absent operation is a no-op."
+    },
+    {
+      "id": "connector-tegra-port-mapping",
+      "names": [
+        "tegra_xusb_padctl_get_usb3_companion",
+        "tegra_xusb_padctl_get_port_number"
+      ],
+      "role": "Look up a USB3 companion for a USB2 port or obtain a PHY's lane index.",
+      "context": "Use a live pad controller with a USB2 port number for companion lookup or an initialized Tegra PHY for index lookup.",
+      "lifetime": "The caller holds the controller or PHY lifetime and the helpers only return indices.",
+      "returns": "Companion lookup returns the matching USB3 index, -EINVAL for a missing USB2 port or -ENODEV without a companion. Get_port_number returns the lane index or -ENODEV for a NULL PHY."
+    },
+    {
+      "id": "connector-firmware-dual-role-mode",
+      "names": [
+        "usb_get_dr_mode",
+        "usb_get_role_switch_default_mode"
+      ],
+      "role": "Read a controller's allowed dual-role mode or its firmware default for a role switch.",
+      "context": "Use a live property-bearing device. The helpers read dr_mode and role-switch-default-mode respectively.",
+      "lifetime": "The string is borrowed internally and only the enum escapes.",
+      "returns": "Returns USB_DR_MODE_HOST, USB_DR_MODE_PERIPHERAL or USB_DR_MODE_OTG for recognized values and USB_DR_MODE_UNKNOWN for missing or unrecognized properties."
+    },
+    {
+      "id": "connector-role-switch-provider",
+      "names": [
+        "usb_role_switch_register",
+        "usb_role_switch_unregister"
+      ],
+      "role": "Publish or remove a USB role switch device.",
+      "context": "Use sleepable context with a bound parent and a descriptor containing a set callback. The get callback is optional.",
+      "lifetime": "Keep callbacks and driver data live while the switch is in use. Unregister marks the device unavailable and removes its component and registration. Coordinate with consumers before releasing provider hardware.",
+      "returns": "Register returns the switch or ERR_PTR, including -EINVAL for a missing set operation and -ENODEV with USB_ROLE_SWITCH disabled. Component registration failure only warns. Unregister is void and ignores NULL or error pointers."
+    },
+    {
+      "id": "connector-role-switch-lookup",
+      "names": [
+        "usb_role_switch_get",
+        "fwnode_usb_role_switch_get",
+        "usb_role_switch_find_by_fwnode",
+        "usb_role_switch_put"
+      ],
+      "role": "Find or release a USB role switch connected to a consumer or registered for an exact firmware node.",
+      "context": "The first two getters use the device or node's role-switch connections and the legacy USB-B connector parent case. The find helper searches the class by exact node.",
+      "lifetime": "On a valid result hold the switch and provider module references until usb_role_switch_put. Put is void and ignores NULL and error pointers.",
+      "returns": "The connected getters return a switch, NULL without a link, ERR_PTR(-EPROBE_DEFER) for a linked unregistered provider, or ERR_PTR(-ENODEV) when disabled. The exact finder returns a switch or NULL, including when disabled."
+    },
+    {
+      "id": "connector-role-switch-selected-role",
+      "names": [
+        "usb_role_switch_set_role",
+        "usb_role_switch_get_role"
+      ],
+      "role": "Request or query the current USB host, device or none role through a role switch.",
+      "context": "Use sleepable context because the switch mutex serializes callbacks.",
+      "lifetime": "Hold a live switch reference. Successful set updates the cached role and emits an event. Get uses the provider callback when present, otherwise the cached role.",
+      "returns": "Set returns the provider result, zero for NULL or error handles or disabled USB_ROLE_SWITCH, and -EOPNOTSUPP after unregister. Get returns the selected role or USB_ROLE_NONE for absent, disabled or unregistered switches."
+    },
+    {
+      "id": "connector-role-switch-private-data",
+      "names": [
+        "usb_role_switch_set_drvdata",
+        "usb_role_switch_get_drvdata"
+      ],
+      "role": "Store or retrieve a role switch provider's private pointer.",
+      "context": "Use a live registered switch and synchronize any concurrent modifications.",
+      "lifetime": "The provider owns the pointed-to data. The accessors take no new reference.",
+      "returns": "Get returns the stored pointer and set is void. If USB_ROLE_SWITCH is disabled, get returns NULL and set is a no-op."
+    },
+    {
+      "id": "connector-role-and-otg-names",
+      "names": [
+        "usb_role_string",
+        "usb_otg_state_string"
+      ],
+      "role": "Retrieve the role or OTG state string for diagnostics or status.",
+      "context": "Pass the enum from the corresponding role or OTG namespace.",
+      "lifetime": "The returned string is borrowed static storage.",
+      "returns": "usb_role_string returns the role label or unknown, also used by its disabled stub. usb_otg_state_string returns the indexed OTG name or UNDEFINED for out-of-range values. OTG_STATE_UNDEFINED is an in-range zero slot and returns NULL in this release."
+    },
+    {
+      "id": "connector-otg-operations",
+      "names": [
+        "otg_set_host",
+        "otg_set_peripheral",
+        "otg_set_vbus",
+        "otg_start_hnp",
+        "otg_start_srp"
+      ],
+      "role": "Dispatch host or peripheral association, VBUS control, Host Negotiation Protocol or Session Request Protocol to a legacy OTG transceiver.",
+      "context": "Use the context allowed by the specific transceiver callback. Pass NULL for host or peripheral removal only when the transceiver supports that use.",
+      "lifetime": "The wrappers hold no additional references. The provider defines any retained association and callers protect the host, gadget and transceiver lifetimes.",
+      "returns": "Returns the callback result or -ENOTSUPP when the transceiver or operation is absent."
+    },
+    {
+      "id": "connector-otg-fsm-timers",
+      "names": [
+        "otg_add_timer",
+        "otg_del_timer"
+      ],
+      "role": "Dispatch timer start or removal for the legacy OTG finite-state machine.",
+      "context": "Use a valid FSM timer enum and invoke under the controller's expected FSM serialization.",
+      "lifetime": "The controller owns timer resources and their callbacks. The wrappers only dispatch.",
+      "returns": "Returns zero after calling the void callback or -EOPNOTSUPP if absent."
+    },
+    {
+      "id": "connector-otg-fsm-vbus-charge",
+      "names": [
+        "otg_chrg_vbus"
+      ],
+      "role": "Request VBUS charging or discharge according to the FSM callback.",
+      "context": "Use a live FSM and valid on state with controller serialization.",
+      "lifetime": "The hardware and FSM lifetimes belong to the controller. This helper dispatches every valid request.",
+      "returns": "Returns zero after the void callback or -EOPNOTSUPP if absent."
+    },
+    {
+      "id": "connector-otg-fsm-state-outputs",
+      "names": [
+        "otg_drv_vbus",
+        "otg_loc_conn",
+        "otg_loc_sof"
+      ],
+      "role": "Update the FSM's VBUS drive, local connection or SOF output.",
+      "context": "Use valid on states and serialize FSM and controller access.",
+      "lifetime": "The helper caches the requested output and calls the controller only when it changes.",
+      "returns": "Returns zero for a completed or redundant request or -EOPNOTSUPP if the operation is absent."
+    },
+    {
+      "id": "connector-otg-fsm-pulse-adp",
+      "names": [
+        "otg_start_pulse",
+        "otg_start_adp_prb",
+        "otg_start_adp_sns"
+      ],
+      "role": "Start an OTG data pulse, ADP probe or ADP sense action through the FSM operations.",
+      "context": "Use a live serialized FSM and controller.",
+      "lifetime": "The helper sets its action flag before invoking the callback and skips a pending action of the same type. Starting a probe also clears the ADP sensing flag.",
+      "returns": "Returns zero for an accepted or already active request or -EOPNOTSUPP for a missing callback."
+    },
+    {
+      "id": "connector-otg-fsm-start-controller",
+      "names": [
+        "otg_start_host",
+        "otg_start_gadget"
+      ],
+      "role": "Start or stop the active HCD or gadget protocol through the legacy OTG FSM.",
+      "context": "Call with a live FSM in the context allowed by its provider and serialize controller transitions.",
+      "lifetime": "The wrapper borrows the FSM and synchronously passes the on or off request.",
+      "returns": "Returns the provider result or -EOPNOTSUPP without the corresponding operation."
+    },
+    {
+      "id": "connector-otg-fsm-step",
+      "names": [
+        "otg_statemachine"
+      ],
+      "role": "Evaluate current inputs and perform the next legacy OTG state transition if needed.",
+      "context": "Use sleepable context because the helper takes the FSM mutex. Supply initialized FSM, OTG and operations objects with valid host and gadget associations for their states.",
+      "lifetime": "The caller owns the FSM and controller. A transition can change session state, timers, bus outputs and host or gadget protocol.",
+      "returns": "Returns one when a state transition is recorded and zero otherwise."
+    },
+    {
+      "id": "connector-otg-immediate-enumeration",
+      "names": [
+        "usb_bus_start_enum"
+      ],
+      "role": "Start root-port reset immediately for OTG HNP and schedule later hub enumeration.",
+      "context": "Use atomic context with a live HCD-backed bus and a one-based port number.",
+      "lifetime": "The HCD and hub own reset and subsequent enumeration. A successful reset request schedules the HCD root-hub timer.",
+      "returns": "Returns the HCD reset result or -EOPNOTSUPP if the port is zero or no start_port_reset operation exists. The implementation is built with USB_OTG."
+    },
+    {
+      "id": "connector-cadence-drd-lifecycle",
+      "names": [
+        "cdns_init",
+        "cdns_remove"
+      ],
+      "role": "Set up or tear down a Cadence USB3 dual-role controller.",
+      "context": "Use sleepable glue-driver probe or remove context with initialized device, register resources and controller descriptor.",
+      "lifetime": "Initialization requests a 32-bit DMA mask, optional role switch and devres wake IRQ, then initializes DRD hardware and role state. Remove stops roles and unregisters the role switch.",
+      "returns": "Init returns zero or a negative DMA, role switch, IRQ or core error. Remove returns zero."
+    },
+    {
+      "id": "connector-cadence-vbus-override",
+      "names": [
+        "cdns_clear_vbus",
+        "cdns_set_vbus"
+      ],
+      "role": "Force an invalid VBUS session or restore normal VBUS detection on a Cadence CDNSP V2 controller.",
+      "context": "Use a powered controller with valid OTG registers and serialize access to the override register.",
+      "lifetime": "The helpers mutate the existing controller without taking references.",
+      "returns": "Both are void and have no effect on other controller versions."
+    },
+    {
+      "id": "connector-cadence-gadget-role",
+      "names": [
+        "cdns_drd_gadget_on",
+        "cdns_drd_gadget_off"
+      ],
+      "role": "Power up or drop the Cadence hardware gadget role and set the USB PHY modes.",
+      "context": "Use sleepable role-transition context. Disabling waits after device disable before dropping bus requests.",
+      "lifetime": "The caller owns controller and PHY resources and must sequence the gadget driver's stop before the off helper.",
+      "returns": "On returns zero or the device-ready poll error and ignores PHY mode-set errors. Off is void and ignores its idle poll and PHY mode-set results."
+    },
+    {
+      "id": "connector-cadence-power-state",
+      "names": [
+        "cdns_power_is_lost"
+      ],
+      "role": "Check the version-specific Cadence OTG retention marker.",
+      "context": "Read with the OTG register bank accessible.",
+      "lifetime": "The driver retains the controller and this helper only samples a register.",
+      "returns": "Returns true when the simulate marker's low bit is clear."
+    },
+    {
+      "id": "connector-cadence-system-pm",
+      "names": [
+        "cdns_suspend",
+        "cdns_resume",
+        "cdns_set_active"
+      ],
+      "role": "Suspend or restore the active Cadence role and optionally refresh runtime PM bookkeeping.",
+      "context": "Use sleepable PM context. Suspend can resume a runtime-suspended controller and calls the role's suspend handler under the controller spinlock. Active bookkeeping runs only when set_active is nonzero.",
+      "lifetime": "The same controller and role state remain owned by the glue driver through suspend. Resume after power loss may re-evaluate the hardware role or turn the current role on.",
+      "returns": "Suspend returns zero. Resume returns zero or a role switch or power-on error. Set_active is void. These implementations are built with PM_SLEEP."
+    },
+    {
+      "id": "connector-chipidea-child-device",
+      "names": [
+        "ci_hdrc_add_device",
+        "ci_hdrc_remove_device"
+      ],
+      "role": "Create or remove the ChipIdea core platform child for a glue driver.",
+      "context": "Use sleepable context with valid resource and platform-data inputs.",
+      "lifetime": "Add updates the supplied platform data from firmware, then registers the child with a copy of resources and platform data. Keep any referenced objects live until child removal. Removal releases the assigned ID.",
+      "returns": "Add returns the child device or ERR_PTR from property setup, allocation or platform registration. Remove is void and requires a registered child."
+    },
+    {
+      "id": "connector-chipidea-available-role",
+      "names": [
+        "ci_hdrc_query_available_role"
+      ],
+      "role": "Query which host and gadget roles have been installed on a ChipIdea platform child.",
+      "context": "Use a live child, and serialize with its binding and teardown.",
+      "lifetime": "The helper reads the child's driver data without taking a new reference.",
+      "returns": "Returns USB_DR_MODE_OTG if both role drivers are installed, HOST or PERIPHERAL for one and UNKNOWN without either or before the child has driver data."
+    },
+    {
+      "id": "connector-chipidea-phy-mode",
+      "names": [
+        "hw_phymode_configure"
+      ],
+      "role": "Configure the ChipIdea port's UTMI, UTMI-wide, ULPI, serial or HSIC transceiver interface in DEVLC or PORTSC.",
+      "context": "Use with the controller's registers accessible and its platform data initialized.",
+      "lifetime": "The helper borrows controller storage and applies the configured PHY mode through MMIO.",
+      "returns": "Returns no value and skips unrecognized PHY modes."
+    },
+    {
+      "id": "connector-imx-usbmisc-init",
+      "names": [
+        "imx_usbmisc_init",
+        "imx_usbmisc_init_post"
+      ],
+      "role": "Apply i.MX USB miscellaneous block setup before and after ChipIdea controller initialization.",
+      "context": "Use sleepable probe context and a live USBMISC provider when data is present.",
+      "lifetime": "Setup changes provider hardware state. The post phase runs the optional post callback and then disables wakeup if supported.",
+      "returns": "Returns zero for absent data and optional operations, or the invoked init, post or wakeup error."
+    },
+    {
+      "id": "connector-imx-usbmisc-hsic-connect",
+      "names": [
+        "imx_usbmisc_hsic_set_connect"
+      ],
+      "role": "Apply the SoC-specific HSIC connect setting for an i.MX USB port.",
+      "context": "Use after provider setup with valid HSIC data.",
+      "lifetime": "The caller protects the supplied USBMISC descriptor and provider state.",
+      "returns": "Returns the provider callback result or zero without data, HSIC mode or callback."
+    },
+    {
+      "id": "connector-imx-usbmisc-charger-detection",
+      "names": [
+        "imx_usbmisc_charger_detection"
+      ],
+      "role": "Run i.MX charger detection on connect or mark the associated legacy PHY disconnected.",
+      "context": "Use sleepable context suitable for SoC detection. Pass USBMISC data with an attached PHY.",
+      "lifetime": "The PHY retains the detected charger type and present state. A disconnect clears the type and presence. Detection failure marks the charger absent.",
+      "returns": "Returns -EINVAL without data, -ENOTSUPP without a detection callback, zero on successful detection or accepted disconnect, or the detection error."
+    },
+    {
+      "id": "connector-imx-usbmisc-pullup",
+      "names": [
+        "imx_usbmisc_pullup"
+      ],
+      "role": "Apply the SoC-specific i.MX USB device pullup setting.",
+      "context": "Use a live USBMISC provider and the context allowed by its pullup callback.",
+      "lifetime": "The helper modifies provider state synchronously when supported.",
+      "returns": "Always returns zero. A missing descriptor or operation is a no-op."
+    },
+    {
+      "id": "connector-imx-usbmisc-pm",
+      "names": [
+        "imx_usbmisc_suspend",
+        "imx_usbmisc_resume"
+      ],
+      "role": "Sequence i.MX USBMISC wakeup, HSIC clock and VBUS comparator around sleep.",
+      "context": "Use sleepable glue-driver PM context with a live provider. Resume reruns initialization when power loss is reported.",
+      "lifetime": "The controller descriptor and hardware state persist across the PM calls. Resume attempts to restore wakeup on an HSIC clock enable failure.",
+      "returns": "Returns zero without data or on completion, or a nonzero initialization, wakeup or clock error. Resume can also carry forward a negative power-loss check result when no wakeup setup call overwrites it."
+    },
+    {
+      "id": "connector-dwc2-pci-identifiers",
+      "names": [
+        "dwc2_pci_ids"
+      ],
+      "role": "Provide the DesignWare USB2 PCI ID table used for matching and device-specific parameter setup.",
+      "context": "Use in the DWC2 PCI path and iterate to the zero terminator.",
+      "lifetime": "The constant table has static lifetime.",
+      "returns": "Entries match supported hardware, with driver_data supplied for the Loongson parameter callback."
+    },
+    {
+      "id": "connector-dwc3-probe-remove",
+      "names": [
+        "dwc3_core_probe",
+        "dwc3_core_remove"
+      ],
+      "role": "Set up or tear down the DesignWare USB3 controller core on behalf of a glue driver.",
+      "context": "Use sleepable probe or remove context. Supply controller storage, device and system device, register resources and glue options for clock, reset and role setup.",
+      "lifetime": "Probe maps global registers and initializes hardware, runtime PM, events and optional role devices. Keep driver storage live until core removal. Remove exits roles, disables the core, frees event buffers and drops the optional power-supply reference.",
+      "returns": "Probe returns zero or a negative errno from resource, capability, hardware, supplier or role setup. Remove returns no value."
+    },
+    {
+      "id": "connector-dwc3-hardware-lifecycle",
+      "names": [
+        "dwc3_core_init",
+        "dwc3_core_exit"
+      ],
+      "role": "Bring up PHYs and event handling for an already prepared DWC3 core or power the active core down.",
+      "context": "Glue drivers call these in sleepable context only when using skip_core_init_mode. Release reset and enable clocks before init, and initialize core hardware before either role.",
+      "lifetime": "Core exit cleans event hardware, powers off and exits PHYs, disables clocks and asserts reset. Role registration and event-buffer allocation belong to the surrounding lifecycle.",
+      "returns": "Init returns zero or a negative initialization error and translates an initial ULPI timeout to -EPROBE_DEFER after attempting soft reset. Exit is void."
+    },
+    {
+      "id": "connector-dwc3-phy-suspend-bit",
+      "names": [
+        "dwc3_enable_susphy"
+      ],
+      "role": "Enable or clear the PHY suspend controls on all configured USB2 and USB3 ports.",
+      "context": "Glue drivers call this when using skip_core_init_mode, with DWC3 registers accessible under their role or PM synchronization.",
+      "lifetime": "The helper updates hardware directly. The respective disable-SUSPHY quirk forces the corresponding bit clear.",
+      "returns": "Returns no value."
+    },
+    {
+      "id": "connector-dwc3-port-capability-select",
+      "names": [
+        "dwc3_set_prtcap"
+      ],
+      "role": "Program the DWC3 port capability mode and record the current dual-role selection.",
+      "context": "Glue drivers call this with skip_core_init_mode, accessible registers and serialized role transition state. Supply the DWC3 role constant before initializing its host or gadget side.",
+      "lifetime": "The helper stores the new role in the controller and may clear PHY suspend controls on a DRD mode change unless ignore_susphy is set.",
+      "returns": "Returns no value."
+    },
+    {
+      "id": "connector-dwc3-host-role-lifecycle",
+      "names": [
+        "dwc3_host_init",
+        "dwc3_host_exit"
+      ],
+      "role": "Create or remove the DWC3 core's xHCI host child.",
+      "context": "Glue drivers call this pair with skip_core_init_mode in sleepable context. Start the host after core init and host capability selection and with the previous role stopped.",
+      "lifetime": "Init registers the xHCI child and keeps it on the DWC3 instance. Exit restores permitted PHY suspend controls and unregisters the child.",
+      "returns": "Init returns zero or a negative IRQ, allocation, property or device error. Disabled host support provides a zero-return init and an empty exit. Exit returns no value."
+    },
+    {
+      "id": "connector-dwc3-gadget-role-lifecycle",
+      "names": [
+        "dwc3_gadget_init",
+        "dwc3_gadget_exit"
+      ],
+      "role": "Create or remove the DWC3 core's gadget and endpoint resources.",
+      "context": "Glue drivers call this pair with skip_core_init_mode in sleepable context. Start the gadget after core init and device capability selection and with the previous role stopped.",
+      "lifetime": "Initialization owns EP0 and bounce DMA buffers, setup storage, endpoints and gadget registration. Exit unregisters the gadget and releases those resources.",
+      "returns": "Init returns zero or a negative IRQ, allocation, endpoint or gadget registration error. Disabled gadget support provides zero-return init and empty exit. Exit returns no value."
+    },
+    {
+      "id": "connector-dwc3-runtime-pm",
+      "names": [
+        "dwc3_runtime_suspend",
+        "dwc3_runtime_resume",
+        "dwc3_runtime_idle"
+      ],
+      "role": "Manage DWC3 runtime idle and power transitions.",
+      "context": "Use sleepable runtime PM callback context on the live core. Device-mode connection blocks runtime suspend or idle. These implementations are built with PM.",
+      "lifetime": "The core keeps its configured role. Runtime resume may complete pending gadget interrupt handling and mark the device busy.",
+      "returns": "Suspend returns -EBUSY for a connected gadget, a common suspend error, or zero. Resume returns the common resume error or zero. Idle returns -EBUSY when rejected or zero after requesting autosuspend."
+    },
+    {
+      "id": "connector-dwc3-system-pm-transition",
+      "names": [
+        "dwc3_pm_suspend",
+        "dwc3_pm_resume"
+      ],
+      "role": "Save or restore DWC3 core and PHY state during system sleep, with pinctrl and runtime PM coordination.",
+      "context": "Use sleepable system PM context. The core chooses role-specific shutdown or PHY retention based on wake and reinitialization policy. These implementations are built with PM_SLEEP.",
+      "lifetime": "Suspend may power down the core. Resume briefly disables runtime PM while restoring the bookkeeping and role hardware.",
+      "returns": "Suspend returns zero or a common suspend error. Resume returns zero or a failure from marking active or bringing the core back. Both ignore pinctrl selection errors."
+    },
+    {
+      "id": "connector-dwc3-system-pm-direct-complete",
+      "names": [
+        "dwc3_pm_prepare",
+        "dwc3_pm_complete"
+      ],
+      "role": "Check eligibility to leave DWC3 runtime-suspended and restore the host split-transaction quirk during PM completion.",
+      "context": "Call through system PM while protecting the controller. Complete accesses registers for host mode with dis_split_quirk set. These hooks are built with PM_SLEEP.",
+      "lifetime": "The hooks operate on the same live DWC3 instance without allocation.",
+      "returns": "Prepare returns one for a runtime-suspended device-mode core with no pinctrl, otherwise zero. Complete returns no value."
+    },
+    {
+      "id": "connector-renesas-dr-role-reset",
+      "names": [
+        "rzv2m_usb3drd_reset"
+      ],
+      "role": "Select the active RZ/V2M USB3 role by programming the peripheral connection and separate host and peripheral reset bits.",
+      "context": "Use the probed DRD parent device with its registers accessible and serialized.",
+      "lifetime": "The helper changes role control in place on the parent controller.",
+      "returns": "Returns no value and provides an empty stub with USB_RZV2M_USB3DRD disabled."
+    },
+    {
+      "id": "connector-renesas-pipe-config",
+      "names": [
+        "RENESAS_USBHS_PIPE"
+      ],
+      "role": "Define one Renesas USBHS pipe's endpoint type, buffer size, buffer number and double-buffer configuration.",
+      "context": "Use in a pipe configuration initializer with values suitable for the controller.",
+      "lifetime": "The macro creates a value in the surrounding table without allocating storage.",
+      "returns": "Expands to the four designated fields."
+    },
+    {
+      "id": "connector-musb-fifo-config",
+      "names": [
+        "MUSB_EP_FIFO",
+        "MUSB_EP_FIFO_DOUBLE",
+        "MUSB_EP_FIFO_SINGLE"
+      ],
+      "role": "Define a Mentor USB endpoint FIFO configuration with endpoint number, style, buffering mode and maximum packet size.",
+      "context": "Use in a FIFO configuration initializer with valid endpoint and FIFO parameters.",
+      "lifetime": "The result lives in the caller's table.",
+      "returns": "The base macro emits four fields. The single- and double-buffer variants supply the appropriate buffering mode."
+    },
+    {
+      "id": "connector-musb-firmware-mode",
+      "names": [
+        "musb_get_mode"
+      ],
+      "role": "Convert the firmware dual-role mode to the MUSB controller mode.",
+      "context": "Use a live firmware-described controller device.",
+      "lifetime": "The helper returns a scalar without taking a reference.",
+      "returns": "Returns MUSB_HOST or MUSB_PERIPHERAL for those explicit modes. OTG and unrecognized or missing properties return MUSB_OTG."
+    },
+    {
+      "id": "connector-musb-role-selection",
+      "names": [
+        "musb_set_host",
+        "musb_set_peripheral"
+      ],
+      "role": "Switch the MUSB core to host or peripheral and update its OTG state.",
+      "context": "Use sleepable context on a powered controller with serialized role transitions because polling can wait up to one second.",
+      "lifetime": "The helper changes the session bit when needed and updates activity and OTG state after checking the hardware B-device bit.",
+      "returns": "Returns zero on success or when the hardware already has the requested role, -EINVAL for NULL, or a poll timeout error."
+    },
+    {
+      "id": "connector-musb-register-accessors",
+      "names": [
+        "musb_readb",
+        "musb_readw",
+        "musb_writeb",
+        "musb_writew",
+        "musb_clearb",
+        "musb_clearw"
+      ],
+      "role": "Dispatch byte and word MUSB register accesses through initialized platform I/O callbacks.",
+      "context": "Pass a live MMIO base and byte offset. Serialize indexed endpoint register selection and use the context supported by the platform callbacks.",
+      "lifetime": "These are global function-pointer slots assigned during MUSB setup. The clear slots use the corresponding read callbacks when a separate clear operation is absent.",
+      "returns": "Read and clear return the width-specific register value. Write returns no value. Clear behavior follows the installed accessor and register semantics."
+    },
+    {
+      "id": "connector-musb-long-register-io",
+      "names": [
+        "musb_readl",
+        "musb_writel"
+      ],
+      "role": "Perform a traced raw 32-bit MUSB MMIO access.",
+      "context": "Use an accessible base and byte offset with the ordering and serialization appropriate to the register.",
+      "lifetime": "The caller holds the mapping and powers the controller through the access.",
+      "returns": "Read returns the raw register value and write returns no value."
+    },
+    {
+      "id": "connector-musb-main-interrupt",
+      "names": [
+        "musb_interrupt"
+      ],
+      "role": "Dispatch captured MUSB bus, EP0, TX and RX interrupts to the active host or gadget handlers.",
+      "context": "Call from the platform interrupt handler after capturing interrupt status and while holding the controller lock.",
+      "lifetime": "The handler uses the caller's live MUSB instance and updates its captured status and transfer state.",
+      "returns": "Returns IRQ_NONE when no captured bits are set, or the OR of handler statuses including IRQ_HANDLED for endpoint TX or RX activity."
+    },
+    {
+      "id": "connector-musb-dma-endpoint-completion",
+      "names": [
+        "musb_dma_completion"
+      ],
+      "role": "Run the endpoint completion handling for a finished MUSB DMA transfer.",
+      "context": "Hold the MUSB controller lock. Supply the endpoint and direction of the finished DMA operation.",
+      "lifetime": "The helper uses current host or gadget mode and the caller's live controller. It routes endpoint zero separately and skips EP0 handling for CPPI.",
+      "returns": "Returns no value."
+    },
+    {
+      "id": "connector-musb-root-port-disconnect",
+      "names": [
+        "musb_root_disconnect"
+      ],
+      "role": "Report a root port disconnection to the USB HCD and adjust the MUSB OTG state.",
+      "context": "Call from the controller's serialized host-event path with the HCD live.",
+      "lifetime": "The helper records a connection-change bit, polls root hub status, clears activity and updates selected OTG states.",
+      "returns": "Returns no value."
+    },
+    {
+      "id": "connector-musb-phy-mailbox",
+      "names": [
+        "musb_mailbox"
+      ],
+      "role": "Deliver a legacy transceiver VBUS or ID status event to the configured MUSB platform callback.",
+      "context": "Use with an initialized MUSB platform in the context supported by its callback.",
+      "lifetime": "The global slot borrows the installed platform callback.",
+      "returns": "Returns the callback's result or -ENODEV when omitted. The disabled USB_MUSB_HDRC stub returns zero."
+    },
+    {
+      "id": "connector-musb-resume-callback",
+      "names": [
+        "musb_queue_resume_work"
+      ],
+      "role": "Run a MUSB callback immediately when active or defer it to runtime resume.",
+      "context": "Hold the MUSB controller lock and a runtime PM reference. Callbacks must tolerate the resume path's list spinlock.",
+      "lifetime": "The queued work stores the callback and data by pointer. Keep both live until the callback runs. Resume frees the queue entry.",
+      "returns": "Returns the immediate callback's result, zero for successful queuing, -EINVAL for missing callback or -ENOMEM for an atomic allocation failure."
+    },
+    {
+      "id": "connector-musb-dma-backend-slots",
+      "names": [
+        "musb_dma_controller_create",
+        "musb_dma_controller_destroy"
+      ],
+      "role": "Invoke the DMA backend selected by the MUSB platform.",
+      "context": "Use initialized slots in sleepable setup or teardown context. PIO-only builds lack backend initialization for these slots.",
+      "lifetime": "The platform assigns dma_init and dma_exit. Pair a successfully allocated DMA controller with its matching backend destroy callback after quiescing transfers.",
+      "returns": "Create results depend on the backend and can include a pointer, NULL, or ERR_PTR(-EPROBE_DEFER). Destroy is void."
+    },
+    {
+      "id": "connector-musb-cppi41-dma",
+      "names": [
+        "cppi41_dma_controller_create",
+        "cppi41_dma_controller_destroy"
+      ],
+      "role": "Create or destroy a CPPI 4.1 DMA backend for MUSB.",
+      "context": "Use sleepable context and an OF-described parent providing DMA engine channels.",
+      "lifetime": "The backend owns channel arrays, requested DMA channels and its early-TX recheck timer. Destroy cancels the timer and stops the DMA backend before freeing resources.",
+      "returns": "Create returns a DMA controller, ERR_PTR(-EPROBE_DEFER) for deferred DMA startup, or NULL on other failures. Destroy is void and requires a real controller."
+    },
+    {
+      "id": "connector-musb-internal-dma",
+      "names": [
+        "musbhs_dma_controller_create",
+        "musbhs_dma_controller_create_noirq",
+        "musbhs_dma_controller_destroy"
+      ],
+      "role": "Set up or release an internal MUSB high-speed DMA controller with a named DMA IRQ or caller-provided IRQ dispatch.",
+      "context": "Use sleepable context. The IRQ variant requires a usable dma interrupt resource. With the noirq variant, glue owns interrupt delivery.",
+      "lifetime": "Destroy stops the backend and frees its requested IRQ and storage. Quiesce any externally managed interrupt before destroying a noirq backend.",
+      "returns": "Create returns the internal controller or NULL on allocation or IRQ setup failure. Destroy returns no value."
+    },
+    {
+      "id": "connector-musb-internal-dma-irq",
+      "names": [
+        "dma_controller_irq"
+      ],
+      "role": "Handle MUSB internal DMA channel completion and bus errors.",
+      "context": "Call from an IRQ path with the internal DMA controller as private data. The handler takes the MUSB spinlock itself.",
+      "lifetime": "The DMA controller and its channels must remain live. The handler clears or samples IRQ status, updates actual length or bus-abort state, and dispatches successful completions.",
+      "returns": "Returns IRQ_HANDLED when DMA status or completed busy channels indicate work and IRQ_NONE otherwise."
+    },
+    {
+      "id": "connector-musb-tusb-dma",
+      "names": [
+        "tusb_dma_controller_create",
+        "tusb_dma_controller_destroy"
+      ],
+      "role": "Configure DMA routing and build or destroy the OMAP DMA engine backend for TUSB6010.",
+      "context": "Use sleepable setup and teardown with TUSB controller registers accessible.",
+      "lifetime": "The backend owns a shared DMA channel pool and the allocated DMA engine channels. Stop users of the pool before freeing it.",
+      "returns": "Create returns a controller or NULL on failure. Destroy returns no value."
+    },
+    {
+      "id": "connector-musb-ux500-dma",
+      "names": [
+        "ux500_dma_controller_create",
+        "ux500_dma_controller_destroy"
+      ],
+      "role": "Set up or tear down the UX500 MUSB DMA engine backend.",
+      "context": "Use sleepable context with a platform memory resource and usable DMA channels.",
+      "lifetime": "The backend stores the physical controller base and manages DMA channels through backend start and stop. Destroy stops the backend before freeing it.",
+      "returns": "Create returns a controller or NULL for resource, allocation or backend startup failure. Destroy returns no value."
+    },
+    {
+      "id": "connector-alchemy-usb-block-control",
+      "names": [
+        "alchemy_usb_control"
+      ],
+      "role": "Enable or disable a selected USB controller block on Alchemy CPUs.",
+      "context": "Pass the correct block ID and one to enable or zero to disable. The SoC register sequence runs under an IRQ-saving spinlock.",
+      "lifetime": "The helper applies controls in place for the current CPU and acquires no references.",
+      "returns": "Returns zero for a supported block, or -ENODEV for an unsupported block or CPU."
+    },
+    {
+      "id": "connector-chrome-ec-pd-notifier",
+      "names": [
+        "cros_usbpd_register_notify",
+        "cros_usbpd_unregister_notify"
+      ],
+      "role": "Subscribe to or unsubscribe from ChromeOS EC USB PD host event notifications.",
+      "context": "Use sleepable context for the blocking notifier chain.",
+      "lifetime": "Keep the caller-owned notifier block and callback state live through removal.",
+      "returns": "Register returns the notifier-chain status. Unregister is void."
+    },
+    {
+      "id": "connector-qe-usb-clock",
+      "names": [
+        "qe_usb_clock_set"
+      ],
+      "role": "Select a QUICC Engine USB clock source and program its requested rate if it is a baud-rate generator.",
+      "context": "Use after QUICC Engine MMIO initialization. Supported sources are CLK3, 5, 7, 9, 13, 17, 19, 21 and BRG9 or BRG10.",
+      "lifetime": "The mux update is serialized under cmxgcr_lock. The clock and register mapping belong to the platform.",
+      "returns": "Returns -EINVAL for an unsupported source or zero after selecting the mux. The helper ignores the BRG programming result."
+    },
+    {
+      "id": "connector-omap1-usb-transceiver-fields",
+      "names": [
+        "USB0_TRX_MODE",
+        "USB1_TRX_MODE",
+        "USB2_TRX_MODE",
+        "CONF_USB_PORT0_R"
+      ],
+      "role": "Extract transceiver configuration from a legacy OMAP1 register value.",
+      "context": "Pass the OTG_SYSCON_1 word for USBn_TRX_MODE, or USB_TRANSCEIVER_CTRL for CONF_USB_PORT0_R.",
+      "lifetime": "The macros operate on scalar values without accessing hardware.",
+      "returns": "Returns the selected three-bit field shifted down to bit zero."
+    },
+    {
+      "id": "connector-omap1-usb-otg-fields",
+      "names": [
+        "SRP_GPUVBUS",
+        "A_WAIT_VRISE",
+        "B_ASE_BRST",
+        "OTG_HMC"
+      ],
+      "role": "Extract OTG timing or host-mode configuration from the OMAP1 OTG_SYSCON_2 word.",
+      "context": "Pass a register value already read from the correct register.",
+      "lifetime": "The macros operate on a scalar without accessing hardware.",
+      "returns": "SRP_GPUVBUS, A_WAIT_VRISE and B_ASE_BRST return three-bit fields and OTG_HMC returns the lower six bits."
+    },
+    {
+      "id": "connector-samsung-dwc2-platform-data",
+      "names": [
+        "dwc2_hsotg_set_platdata"
+      ],
+      "role": "Install board platform data and default PHY callbacks on the Samsung HSOTG platform device.",
+      "context": "Call from board initialization with non-NULL platform data. The implementation assumes the data copy succeeds.",
+      "lifetime": "Samsung board setup copies the supplied platform data and fills in missing PHY init and exit callbacks.",
+      "returns": "Returns no value. The implementation is built with S3C_DEV_USB_HSOTG."
+    },
+    {
+      "id": "connector-pxa-ohci-platform-data",
+      "names": [
+        "pxa_set_ohci_info"
+      ],
+      "role": "Assign board data and register the PXA27x OHCI platform device.",
+      "context": "Use in PXA27x or PXA3xx board initialization context.",
+      "lifetime": "The registered device retains the caller's platform-data pointer, so its storage must outlive device use.",
+      "returns": "Returns no value. Device-registration failure is logged."
+    },
+    {
+      "id": "connector-pxa-otg-pad-hold",
+      "names": [
+        "pxa27x_clear_otgph"
+      ],
+      "role": "Clear the OTG pad hold status on PXA27x.",
+      "context": "Call in the PXA USB power-management path when the platform register bank is accessible.",
+      "lifetime": "The helper checks and updates the SoC status register without allocating anything.",
+      "returns": "Returns no value. Hardware changes require a PXA27x build, a PXA27x CPU and a set status bit."
+    },
+    {
+      "id": "connector-samsung-ohci-overcurrent",
+      "names": [
+        "s3c2410_usb_report_oc"
+      ],
+      "role": "Report a port overcurrent mask through Samsung OHCI board data.",
+      "context": "Provide valid platform data and call from the context supported by the board callback.",
+      "lifetime": "The callback receives the borrowed data pointer and port mask.",
+      "returns": "Returns no value. A missing report_oc callback is a no-op."
+    },
+    {
+      "id": "connector-samsung-ohci-declared-setup",
+      "names": [
+        "s3c_ohci_set_platdata"
+      ],
+      "role": "Declare a legacy Samsung OHCI platform-data setup entry point.",
+      "context": "Only a header declaration is present in this source tree.",
+      "lifetime": "A callable implementation and ownership contract are unavailable in this release.",
+      "returns": "The declaration has a void return type."
+    },
+    {
+      "id": "connector-ux500-declared-setup",
+      "names": [
+        "ux500_add_usb"
+      ],
+      "role": "Declare a legacy UX500 USB controller setup entry point with parent device, MMIO base, IRQ and DMA settings.",
+      "context": "Only a header declaration is present in this source tree.",
+      "lifetime": "A callable implementation and ownership contract are unavailable in this release.",
+      "returns": "The declaration has a void return type."
+    }
+  ]
+}

@@ -1,6 +1,15 @@
 import Driver.Linux.Platform
+import Driver.Subsystems.Wdt
 
 namespace Driver.Linux.Wdt
+
+open Driver.Wdt
+
+private def coreName : WdtOp → String
+  | .start => "start_core"
+  | .stop => "stop_core"
+  | .ping => "ping_core"
+  | .setTimeout => "timeout_core"
 
 private def abi : String :=
 r#"static int lean_start(struct watchdog_device *wdd)
@@ -62,13 +71,12 @@ static int lean_register(struct device *dev, struct lean_device *d)
 
 "#
 
-def binding (mmioBytes : Nat) (wdtStart wdtStop wdtPing wdtTimeout : Callback) : Binding where
+def binding (mmioBytes : Nat) (body : WdtOp → Stmt) : Binding where
   driverName := "sbsa-wdt"
   compatible := "lean-demo,sbsa-wdt"
   description := "Lean SBSA watchdog on QEMU virt"
   mmioBytes := mmioBytes
-  callbacks := [⟨"start_core", wdtStart⟩, ⟨"stop_core", wdtStop⟩,
-    ⟨"ping_core", wdtPing⟩, ⟨"timeout_core", wdtTimeout⟩]
+  callbacks := WdtOp.all.map fun op => ⟨coreName op, ⟨op.argc, none, body op⟩⟩
   extraHeaders := ["linux/watchdog.h", "clocksource/arm_arch_timer.h"]
   extraMembers := ["struct watchdog_device wdd;", "u32 half_rate;"]
   abiDefinitions := abi

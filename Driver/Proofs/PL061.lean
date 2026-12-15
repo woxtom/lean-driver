@@ -203,7 +203,7 @@ theorem callbackExecution (hw : PL061.Registers) (bytes : Nat) (op : GpioOp) (pi
 def safeAccess (bytes : Nat) : Event → Prop
   | .readl offset => wordInMmio bytes offset
   | .writel offset value => wordInMmio bytes offset ∧ value < 256
-  | .lock | .unlock => False
+  | _ => False
 
 theorem callbacksPairLocksAndStayInMmio (hw : PL061.Registers) (bytes : Nat) (op : GpioOp)
     (pin : Nat) (high : Bool) (hb : PL061.requiredBytes ≤ bytes) (hp : pin < PL061.lineCount) :

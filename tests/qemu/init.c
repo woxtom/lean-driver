@@ -3,7 +3,9 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <glob.h>
 #include <linux/gpio.h>
+#include <linux/input.h>
 #include <linux/rtc.h>
 #include <linux/usb/ch9.h>
 #include <linux/usb/ch11.h>
@@ -18,6 +20,7 @@
 #include <sys/ioctl.h>
 #include <sys/mount.h>
 #include <sys/reboot.h>
+#include <sys/wait.h>
 #include <termios.h>
 #include <unistd.h>
 
@@ -34,6 +37,11 @@
 #define OHCI_DRIVER_DIR "/sys/bus/pci/drivers/ohci-usb/"
 #define OHCI_CONTROLLER "0000:00:05.0"
 #define OHCI_SYSFS "/sys/bus/pci/devices/" OHCI_CONTROLLER
+#define MOUSE_DRIVER_DIR "/sys/bus/usb/drivers/lean-usb-mouse/"
+#define TABLET_DRIVER_DIR "/sys/bus/usb/drivers/lean-usb-tablet/"
+#define SERIAL_DRIVER_DIR "/sys/bus/usb/drivers/lean-usb-serial/"
+#define BULK_DRIVER_DIR "/sys/bus/usb/drivers/lean-usb-bulk-loopback/"
+#define DESCRIPTOR_DRIVER_DIR "/sys/bus/usb/drivers/lean-usb-descriptor/"
 #define USB_PORT 3
 #define OHCI_DISK_ROUTE "3.1"
 
@@ -371,16 +379,290 @@ static void check_usb_ports(const char *root_hub)
 	close(fd);
 }
 
+/* The same test peripheral provides a fixed command and a sequential TTY.
+ * Bind the second profile only after the first has released the interface.
+ */
+static void check_serial_stream(const char *root)
+{
+	unsigned int bus;
+	char name[32], path[128];
+	struct termios settings;
+	unsigned char sent[143], received[sizeof(sent)];
+	size_t used = 0;
+	int fd;
+
+	require(sscanf(root, "/dev/bus/usb/%u/", &bus) == 1, "serial bus number");
+	require(snprintf(name, sizeof(name), "%u-3.2:1.0", bus) < (int)sizeof(name),
+		"format serial interface");
+	write_attribute(BULK_DRIVER_DIR "unbind", name, 0);
+	write_attribute(SERIAL_DRIVER_DIR "bind", name, 0);
+	snprintf(path, sizeof(path), SERIAL_DRIVER_DIR "%s/ttyUSB0", name);
+	require(access(path, F_OK) == 0, "generated USB serial owns the port");
+	fd = open_usb_node("/dev/ttyUSB0", O_RDWR | O_NOCTTY | O_NONBLOCK, "open generated USB serial");
+	require(tcgetattr(fd, &settings) == 0, "read USB serial settings");
+	cfmakeraw(&settings);
+	settings.c_cflag |= CLOCAL | CREAD;
+	require(tcsetattr(fd, TCSANOW, &settings) == 0, "raw USB serial");
+	for (size_t i = 0; i < sizeof(sent); i++)
+		sent[i] = (i * 47 + 3) & 0xff;
+	require(write(fd, sent, sizeof(sent)) == sizeof(sent), "send multi-packet USB serial data");
+	while (used < sizeof(sent)) {
+		struct pollfd ready = { .fd = fd, .events = POLLIN };
+		ssize_t n;
+
+		require(poll(&ready, 1, 5000) == 1 && (ready.revents & POLLIN), "poll USB serial");
+		n = read(fd, received + used, sizeof(received) - used);
+		require(n > 0, "read USB serial data");
+		used += (size_t)n;
+	}
+	require(!memcmp(sent, received, sizeof(sent)), "USB serial echo strips every packet prefix");
+	write_attribute(SERIAL_DRIVER_DIR "unbind", name, 0);
+	struct pollfd removed = { .fd = fd, .events = POLLIN };
+	require(poll(&removed, 1, 2000) == 1 && (removed.revents & POLLHUP),
+		"USB serial unbind hangs up open TTY");
+	close(fd);
+	write_attribute(BULK_DRIVER_DIR "bind", name, 0);
+	require(check_usb_bulk(root), "bulk command still works after TTY release");
+	puts("lean-usb-serial: multi-packet raw TTY echo, hangup and interface handoff passed");
+}
+
+static void check_command_descriptor(const char *root)
+{
+	struct usb_device_descriptor d;
+	char name[32], path[160];
+	unsigned int bus;
+	int fd;
+
+	require(sscanf(root, "/dev/bus/usb/%u/", &bus) == 1, "descriptor bus number");
+	require(snprintf(name, sizeof(name), "%u-3.3:1.0", bus) < (int)sizeof(name),
+		"format keyboard interface");
+	snprintf(path, sizeof(path), DESCRIPTOR_DRIVER_DIR "%s/command_response", name);
+	fd = open_usb_node(path, O_RDONLY, "open generated USB command descriptor");
+	require(read(fd, &d, 1) == -1 && errno == EINVAL, "reject short sysfs destination");
+	require(read(fd, &d, sizeof(d)) == sizeof(d), "exact keyboard descriptor transaction");
+	require(d.bLength == sizeof(d) && d.bDescriptorType == USB_DT_DEVICE &&
+		d.idVendor == 0x0627 && d.idProduct == 0x0001, "keyboard descriptor match");
+	require(read(fd, &d, sizeof(d)) == 0, "descriptor EOF");
+	write_attribute(DESCRIPTOR_DRIVER_DIR "unbind", name, 0);
+	require(access(path, F_OK) == -1 && errno == ENOENT, "command endpoint removed");
+	require(pread(fd, &d, sizeof(d), 0) == -1 && errno == ENODEV,
+		"stale descriptor cannot submit after disconnect");
+	write_attribute(DESCRIPTOR_DRIVER_DIR "bind", name, 0);
+	require(pread(fd, &d, sizeof(d), 0) == -1 && errno == ENODEV,
+		"rebind keeps the old descriptor invalid");
+	close(fd);
+	fd = open_usb_node(path, O_RDONLY, "open rebound command descriptor");
+	require(read(fd, &d, sizeof(d)) == sizeof(d), "new command after rebind");
+	close(fd);
+	puts("lean-usb: generated control descriptor, rejection, disconnect and rebind passed");
+}
+
+static void mouse_interface(const char *root, char *name, size_t size)
+{
+	unsigned int bus;
+
+	require(sscanf(root, "/dev/bus/usb/%u/", &bus) == 1, "OHCI bus number");
+	require(snprintf(name, size, "%u-2:1.0", bus) < (int)size, "format OHCI mouse interface name");
+}
+
+static int open_pointer_evdev(const char *driver, const char *interface)
+{
+	char pattern[128], node[64];
+
+	snprintf(pattern, sizeof(pattern), "%s%s/input/input*/event*", driver, interface);
+	for (unsigned int attempt = 0; attempt < 240; attempt++) {
+		glob_t matches = {0};
+		int status = glob(pattern, 0, NULL, &matches);
+
+		if (status == GLOB_NOMATCH) {
+			globfree(&matches);
+			usleep(25000);
+			continue;
+		}
+		require(status == 0 && matches.gl_pathc == 1, "one evdev device for each generated pointer");
+		const char *event = strrchr(matches.gl_pathv[0], '/');
+
+		require(snprintf(node, sizeof(node), "/dev/input%s", event) < (int)sizeof(node),
+			"format pointer event node");
+		globfree(&matches);
+		return open_usb_node(node, O_RDONLY | O_NONBLOCK, "open USB pointer evdev");
+	}
+	errno = ETIMEDOUT;
+	require(false, "generated pointer binds the OHCI USB interface");
+	return -1;
+}
+
+static void check_tablet_frame(int fd, int x, int y, int wheel, bool pressed)
+{
+	struct pollfd ready = { .fd = fd, .events = POLLIN };
+	struct input_event event;
+	unsigned int seen = 0;
+
+	for (;;) {
+		require(poll(&ready, 1, 5000) == 1 && (ready.revents & POLLIN), "wait for USB tablet report");
+		require(read(fd, &event, sizeof(event)) == sizeof(event), "read USB tablet event");
+		if (event.type == EV_SYN)
+			break;
+		if (event.type == EV_ABS && event.code == ABS_X && event.value == x)
+			seen |= 1;
+		else if (event.type == EV_ABS && event.code == ABS_Y && event.value == y)
+			seen |= 2;
+		else if (event.type == EV_REL && event.code == REL_WHEEL && event.value == wheel)
+			seen |= 4;
+		else if (event.type == EV_KEY && event.code == BTN_LEFT && event.value == pressed)
+			seen |= 8;
+		else
+			require(false, "unexpected USB tablet event");
+	}
+	require(event.code == SYN_REPORT && seen == 15, "USB tablet coordinates, wheel and button in one frame");
+}
+
+static void check_tablet(const char *root)
+{
+	unsigned int bus;
+	char name[32];
+	struct input_absinfo abs;
+	int fd;
+
+	require(sscanf(root, "/dev/bus/usb/%u/", &bus) == 1, "tablet bus number");
+	require(snprintf(name, sizeof(name), "%u-3.4:1.0", bus) < (int)sizeof(name),
+		"format tablet interface");
+	fd = open_pointer_evdev(TABLET_DRIVER_DIR, name);
+	require(ioctl(fd, EVIOCGABS(ABS_X), &abs) == 0 && abs.minimum == 0 && abs.maximum == 32767,
+		"advertised tablet X range");
+	require(ioctl(fd, EVIOCGABS(ABS_Y), &abs) == 0 && abs.minimum == 0 && abs.maximum == 32767,
+		"advertised tablet Y range");
+	puts("lean-usb-tablet: ready for press");
+	check_tablet_frame(fd, 0x1234, 0x2345, 1, true);
+	puts("lean-usb-tablet: ready for release");
+	check_tablet_frame(fd, 0x2468, 0x468a, -1, false);
+	close(fd);
+	puts("lean-usb-tablet: absolute coordinates, wheel and button passed");
+}
+
+static void check_mouse_frame(int fd, int x, int y, int button_state)
+{
+	struct pollfd ready = { .fd = fd, .events = POLLIN };
+	struct input_event event;
+	bool saw_x = false, saw_y = false;
+	unsigned int buttons = 0;
+
+	for (;;) {
+		require(poll(&ready, 1, 5000) == 1 && (ready.revents & POLLIN), "wait for USB mouse report");
+		require(read(fd, &event, sizeof(event)) == sizeof(event), "read USB mouse event");
+		if (event.type == EV_SYN)
+			break;
+		if (event.type == EV_REL && event.code == REL_X) {
+			require(!saw_x && event.value == x, "USB mouse X motion");
+			saw_x = true;
+		} else if (event.type == EV_REL && event.code == REL_Y) {
+			require(!saw_y && event.value == y, "USB mouse Y motion");
+			saw_y = true;
+		} else {
+			require(event.type == EV_KEY && event.code >= BTN_LEFT && event.code <= BTN_MIDDLE &&
+				event.value == button_state, "USB mouse button event");
+			buttons |= 1U << (event.code - BTN_LEFT);
+		}
+	}
+	require(event.code == SYN_REPORT && saw_x && saw_y && buttons == 7, "complete USB mouse frame");
+}
+
+static void check_mouse_reports(int fd)
+{
+	puts("lean-usb-mouse: ready for motion and press");
+	check_mouse_frame(fd, 19, -11, 1);
+	puts("lean-usb-mouse: ready for motion and release");
+	check_mouse_frame(fd, -7, 13, 0);
+}
+
+static int check_usb_mouse(const char *interface, bool test_sleep)
+{
+	int fd = open_pointer_evdev(MOUSE_DRIVER_DIR, interface);
+	char device[128], node[64];
+	int usb;
+
+	snprintf(device, sizeof(device), MOUSE_DRIVER_DIR "%s/..", interface);
+	require(usb_devnode(device, node, sizeof(node)), "reset mouse USB device");
+	usb = open_usb_node(node, O_RDWR, "open active USB device for reset");
+	require(ioctl(usb, USBDEVFS_RESET) == 0, "reset USB mouse with open input client");
+	close(usb);
+	check_mouse_reports(fd);
+	puts("lean-usb-mouse: live USB reset preserved the evdev client");
+	if (test_sleep) {
+		require(check_usb_sleep(), "exercise USB device suspend and resume");
+		check_mouse_reports(fd);
+		puts("lean-usb-sleep: the same evdev client received fresh input");
+	}
+	return fd;
+}
+
+/* The mouse remains idle after the release report, so its interrupt IN
+ * endpoint keeps requests pending while we exercise the periodic queue.
+ */
+static void check_usb_unbind(const char *mouse, int mouse_fd)
+{
+	unsigned int interface = 0;
+	char path[128], node[64];
+	struct pollfd mouse_input = { .fd = mouse_fd, .events = POLLIN };
+	unsigned char first[8], second[8];
+	struct usbdevfs_urb cancel = {
+		.type = USBDEVFS_URB_TYPE_INTERRUPT, .endpoint = 0x81,
+		.buffer = first, .buffer_length = sizeof(first),
+	};
+	struct usbdevfs_urb pending = {
+		.type = USBDEVFS_URB_TYPE_INTERRUPT, .endpoint = 0x81,
+		.buffer = second, .buffer_length = sizeof(second),
+	};
+	struct usbdevfs_urb *returned = NULL;
+	int fd;
+
+	snprintf(path, sizeof(path), MOUSE_DRIVER_DIR "%s/..", mouse);
+	require(usb_devnode(path, node, sizeof(node)), "OHCI mouse enumerated");
+	fd = open_usb_node(node, O_RDWR, "open OHCI mouse");
+	write_attribute(MOUSE_DRIVER_DIR "unbind", mouse, 0);
+	require(poll(&mouse_input, 1, 0) == 1 && (mouse_input.revents & POLLHUP),
+		"mouse unbind disconnects its open evdev device");
+	close(mouse_fd);
+	require(ioctl(fd, USBDEVFS_CLAIMINTERFACE, &interface) == 0, "claim mouse");
+	require(ioctl(fd, USBDEVFS_SUBMITURB, &cancel) == 0, "queue first interrupt URB");
+	require(ioctl(fd, USBDEVFS_SUBMITURB, &pending) == 0, "queue second interrupt URB");
+	require(ioctl(fd, USBDEVFS_DISCARDURB, &cancel) == 0, "cancel first interrupt URB");
+	require(ioctl(fd, USBDEVFS_REAPURBNDELAY, &returned) == 0 &&
+		returned == &cancel && cancel.status == -ENOENT, "reap cancelled URB");
+	require(ioctl(fd, USBDEVFS_REAPURBNDELAY, &returned) == -1 && errno == EAGAIN,
+		"second interrupt URB still pending");
+
+	write_attribute(OHCI_DRIVER_DIR "unbind", OHCI_CONTROLLER, 0);
+	require(ioctl(fd, USBDEVFS_REAPURBNDELAY, &returned) == 0 &&
+		returned == &pending && (pending.status == -ESHUTDOWN || pending.status == -ENOENT),
+		"reap pending URB after PCI removal");
+	require(ioctl(fd, USBDEVFS_REAPURBNDELAY, &returned) == -1 && errno == ENODEV,
+		"no duplicate completions on disconnected device");
+	close(fd);
+	printf("lean-usb: OHCI interrupt URBs returned once on cancellation and PCI removal (%d, %d)\n",
+	       cancel.status, pending.status);
+}
+
 static void check_usb(void)
 {
 	struct usb_host_paths paths;
+	char mouse[32];
+	int mouse_fd;
 
 	require(access(OHCI_DRIVER_DIR OHCI_CONTROLLER, F_OK) == 0, "generated OHCI binds the PCI controller");
 	require(wait_for_usb_disk(OHCI_SYSFS, OHCI_DISK_ROUTE, &paths), "enumerate disk behind the OHCI external hub");
+	require(check_usb_network(paths.root), "isolated CDC Ethernet pair");
 	check_usb_disk(paths.disk);
 	check_usb_descriptor(paths.peripheral);
 	check_usb_ports(paths.root);
-	write_attribute(OHCI_DRIVER_DIR "unbind", OHCI_CONTROLLER, 0);
+	check_command_descriptor(paths.root);
+	check_tablet(paths.root);
+	require(check_usb_bulk(paths.root), "USB command bulk challenge and echo");
+	check_serial_stream(paths.root);
+	require(check_usb_channel(paths.root), "cancellable concurrent USB packet I/O");
+	mouse_interface(paths.root, mouse, sizeof(mouse));
+	mouse_fd = check_usb_mouse(mouse, true);
+	check_usb_unbind(mouse, mouse_fd);
 	require(access(paths.root, F_OK) == -1 && errno == ENOENT, "PCI unbind removes the USB root hub");
 	require(access(paths.peripheral, F_OK) == -1 && errno == ENOENT, "PCI unbind removes the USB peripheral");
 	require(access(paths.disk, F_OK) == -1 && errno == ENOENT, "PCI unbind removes the USB disk");
@@ -389,7 +671,69 @@ static void check_usb(void)
 	check_usb_disk(paths.disk);
 	check_usb_descriptor(paths.peripheral);
 	check_usb_ports(paths.root);
+	check_command_descriptor(paths.root);
+	check_tablet(paths.root);
+	require(check_usb_bulk(paths.root), "USB command bulk challenge and echo");
+	check_serial_stream(paths.root);
+	mouse_interface(paths.root, mouse, sizeof(mouse));
+	close(check_usb_mouse(mouse, false));
+	require(check_usb_hid(paths.root), "load the HID policy and rebind the command driver");
+	puts("lean-usb-mouse: USB mouse motion, button transitions, disconnect and rebind passed");
 	puts("lean-usb: OHCI port control, USB control and bulk transfers, and PCI rebind passed");
+}
+
+#define EDU_DRIVER "/sys/bus/pci/drivers/lean-edu/"
+#define EDU_BDF "0000:00:06.0"
+#define EDU_REQUEST EDU_DRIVER EDU_BDF "/roundtrip"
+
+/* Submit more clients than there are coherent slots. A full pool must
+ * apply backpressure without mixing the payloads of admitted clients.
+ */
+static void check_dma(void)
+{
+	static const char *values[] = {
+		"0", "0xffffffff", "0x12345678", "0xabcdef01",
+		"1", "2", "0x80000000", "0x7fffffff",
+	};
+	pid_t children[sizeof(values) / sizeof(values[0])];
+	int gate[2], status, retried = 0;
+
+	write_attribute(EDU_REQUEST, "not-a-word", EINVAL);
+	require(pipe(gate) == 0, "DMA start gate");
+	for (size_t i = 0; i < sizeof(children) / sizeof(children[0]); i++) {
+		children[i] = fork();
+		require(children[i] >= 0, "fork DMA client");
+		if (!children[i]) {
+			char token;
+			int fd = open(EDU_REQUEST, O_WRONLY | O_CLOEXEC);
+
+			require(fd >= 0, "open DMA request");
+			close(gate[1]);
+			require(read(gate[0], &token, 1) == 0, "release DMA clients");
+			for (unsigned int attempt = 0; attempt < 200; attempt++) {
+				ssize_t written = write(fd, values[i], strlen(values[i]));
+
+				if (written == (ssize_t)strlen(values[i]))
+					_exit(attempt ? 10 : 0);
+				require(written == -1 && errno == EAGAIN, "DMA request or backpressure");
+				usleep(25000);
+			}
+			_exit(2);
+		}
+	}
+	close(gate[0]);
+	close(gate[1]);
+	for (size_t i = 0; i < sizeof(children) / sizeof(children[0]); i++) {
+		require(waitpid(children[i], &status, 0) == children[i] && WIFEXITED(status) &&
+			(WEXITSTATUS(status) == 0 || WEXITSTATUS(status) == 10), "concurrent DMA client");
+		retried += WEXITSTATUS(status) == 10;
+	}
+	printf("lean-edu: eight DMA clients completed, %d retried after EAGAIN\n", retried);
+	write_attribute(EDU_DRIVER "unbind", EDU_BDF, 0);
+	require(access(EDU_REQUEST, F_OK) < 0 && errno == ENOENT, "DMA removed");
+	write_attribute(EDU_DRIVER "bind", EDU_BDF, 0);
+	write_attribute(EDU_REQUEST, "42", 0);
+	puts("lean-edu: concurrent IRQ-driven DMA round trips and rebind passed");
 }
 
 int main(void)
@@ -438,6 +782,7 @@ int main(void)
 	check_watchdog();
 	check_rtc();
 	check_uart();
+	check_dma();
 	check_usb();
 	require(test_usb_system(NULL) == 0, "USB validation device integration");
 	puts("lean-driver: LEAN DRIVER TEST PASS");

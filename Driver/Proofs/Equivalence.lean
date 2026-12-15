@@ -89,12 +89,12 @@ theorem loopsEquivalent (attempts : Nat)
 theorem statementEquivalence (dev : MmioDevice State) (code : Stmt) :
     ∀ s vs, cRun dev (lower code) s vs = run dev code s vs := by
   induction code with
-  | skip | fail => intros; rfl
+  | dmaComplete | dmaConsume | skip | fail => intros; rfl
   | seq first next ihFirst ihNext =>
     intro s vs
     simp only [lower, cRun, run, ihFirst]
     exact continuationsEquivalent _ _ _ ihNext
-  | assign slot value | ret value =>
+  | dmaPublish value | assign slot value | ret value =>
     intro s vs
     simp [lower, cRun, run, expressionEquivalence]
   | load slot offset =>

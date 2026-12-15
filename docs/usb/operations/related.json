@@ -1,0 +1,707 @@
+{
+  "schema_version": 1,
+  "linux_version": "7.1.8",
+  "groups": [
+    {
+      "id": "related-sx1-usb-power",
+      "names": [
+        "sx1_setusbpower"
+      ],
+      "role": "Set or clear USB power on the Siemens SX1 board's SOFIA I2C device.",
+      "context": "Call in sleepable board or controller context. Serialize updates to the shared power register.",
+      "lifetime": "The helper obtains and releases temporary I2C adapter references. It reads and rewrites the power register to update the USB bit.",
+      "returns": "Returns zero or a negative read or write error, including -ENODEV if I2C adapter zero is unavailable."
+    },
+    {
+      "id": "related-btmtk-usb-setup",
+      "names": [
+        "btmtk_usb_setup"
+      ],
+      "role": "Identify a MediaTek Bluetooth USB controller, load its firmware when needed and turn on the Bluetooth protocol.",
+      "context": "Use sleepable HCI setup context with the USB transport and private btmtk_data initialized.",
+      "lifetime": "The transport retains device and optional isochronous interface state. Coredump registration and optional ISO interface setup can fail without aborting controller setup.",
+      "returns": "Returns zero, -ENODEV for unsupported hardware, or an identification, firmware, command or poll error. The header stub returns -EOPNOTSUPP without BT_MTK."
+    },
+    {
+      "id": "related-btmtk-usb-shutdown",
+      "names": [
+        "btmtk_usb_shutdown"
+      ],
+      "role": "Disable the Bluetooth protocol through the MediaTek USB controller's synchronous WMT command.",
+      "context": "Use sleepable HCI shutdown context while the USB interface is bound and can resume.",
+      "lifetime": "The helper acquires a runtime PM reference to the interface and balances it after the command.",
+      "returns": "Returns zero or the runtime PM or WMT command error. The header stub returns -EOPNOTSUPP without BT_MTK."
+    },
+    {
+      "id": "related-btmtk-usb-reset",
+      "names": [
+        "btmtk_usb_subsys_reset"
+      ],
+      "role": "Run the MediaTek USB Bluetooth subsystem reset selected by the device ID.",
+      "context": "Use sleepable reset context with live HCI and USB transport. The sequence performs USB register access and delay or polling.",
+      "lifetime": "The helper changes subsystem and endpoint state in place. The surrounding driver owns HCI and USB recovery.",
+      "returns": "Returns early register transfer errors or the final device ID read status. A reset poll timeout or unexpected zero ID can be logged despite a zero return. The header stub returns -EOPNOTSUPP without BT_MTK."
+    },
+    {
+      "id": "related-btmtk-usb-acl",
+      "names": [
+        "btmtk_usb_recv_acl"
+      ],
+      "role": "Route a received MediaTek ACL frame to regular HCI, diagnostics, or diagnostics with a cloned firmware coredump frame.",
+      "context": "Call from the USB HCI receive path with a complete ACL header. A firmware dump frame disables USB autosuspend. Optional coredump cloning uses GFP_ATOMIC.",
+      "lifetime": "The enabled implementation passes ownership of the original skb to the HCI receive helper. Any clone is handed to coredump processing.",
+      "returns": "Returns the HCI receive result. The disabled BT_MTK stub returns -EOPNOTSUPP and leaves the skb with the caller."
+    },
+    {
+      "id": "related-btmtk-usb-pm",
+      "names": [
+        "btmtk_usb_suspend",
+        "btmtk_usb_resume"
+      ],
+      "role": "Suspend or restart the MediaTek Bluetooth USB transport's optional ISO-packet interrupt URBs.",
+      "context": "Use sleepable transport PM context. Both act only when the ISO running flag is set.",
+      "lifetime": "Suspend synchronously kills the ISO URB anchor. Resume attempts resubmission and clears the running flag on failure.",
+      "returns": "Both enabled helpers return zero. Their disabled BT_MTK header stubs return -EOPNOTSUPP."
+    },
+    {
+      "id": "related-mediatek-usb-reference-clock",
+      "names": [
+        "mtk_clk_register_ref2usb_tx",
+        "mtk_clk_unregister_ref2usb_tx"
+      ],
+      "role": "Register or remove a MediaTek REF2USB transmitter clock with one named parent.",
+      "context": "Use sleepable clock-provider setup or teardown with accessible register space.",
+      "lifetime": "The returned clock owns an allocated controller structure and borrows the MMIO mapping. Keep the mapping valid until unregister removes the clock and frees its data.",
+      "returns": "Register returns a clk_hw or ERR_PTR(-ENOMEM) or another clock registration error. Unregister is void and takes a successfully registered clock."
+    },
+    {
+      "id": "related-tegra210-usb-pll",
+      "names": [
+        "tegra210_xusb_pll_hw_control_enable",
+        "tegra210_xusb_pll_hw_sequence_start"
+      ],
+      "role": "Hand the Tegra210 XUSB PLL controls to hardware and start its hardware enable sequence.",
+      "context": "Use after the Tegra clock controller's register base is initialized and serialize the read-modify-write operations with other PLL control.",
+      "lifetime": "The clock provider owns the registers. The hand-off changes control and lock detection bits, and the start helper sets the sequence-enable bit.",
+      "returns": "Both are void and provide empty stubs without CONFIG_ARCH_TEGRA_210_SOC."
+    },
+    {
+      "id": "related-ccgx-ucsi-i2c-client",
+      "names": [
+        "i2c_new_ccgx_ucsi"
+      ],
+      "role": "Instantiate a CCGx UCSI I2C client on a selected adapter.",
+      "context": "Use sleepable context with a live adapter. Supply the event IRQ and optional software node. The helper uses client type ccgx-ucsi and fixed address 0x08.",
+      "lifetime": "The caller owns the client registration and releases it with i2c_unregister_device. Keep the software-node description valid until client removal.",
+      "returns": "Returns the new I2C client or an ERR_PTR from i2c_new_client_device."
+    },
+    {
+      "id": "related-omap-tll-program",
+      "names": [
+        "omap_tll_init"
+      ],
+      "role": "Program OMAP USB TLL shared and channel configuration according to host port modes.",
+      "context": "Use sleepable context with the TLL platform device bound and a valid port mode array.",
+      "lifetime": "The function holds a temporary runtime PM reference while programming registers under the TLL spinlock.",
+      "returns": "Returns -ENODEV without a TLL device or zero after programming. The runtime PM results are ignored."
+    },
+    {
+      "id": "related-omap-tll-clock-lifetime",
+      "names": [
+        "omap_tll_enable",
+        "omap_tll_disable"
+      ],
+      "role": "Start or stop the TLL clocks for the configured host channels.",
+      "context": "Call in sleepable host PM or teardown context and use the same mode array for both operations.",
+      "lifetime": "Enable holds a runtime PM reference until disable. Per-channel clock enables and disables act only on modes that need the TLL and on available clocks.",
+      "returns": "Both return -ENODEV if the TLL device is absent or zero otherwise. Runtime PM failures are ignored and individual clock enable failures are only logged."
+    },
+    {
+      "id": "related-gaokun-ucsi-data",
+      "names": [
+        "gaokun_ec_ucsi_read",
+        "gaokun_ec_ucsi_write"
+      ],
+      "role": "Transfer UCSI CCI and message data or command and output data through the Huawei Gaokun embedded controller.",
+      "context": "Use sleepable context with a live EC. Read takes 20 writable bytes for CCI and input data, and write takes 24 readable bytes for control and output data.",
+      "lifetime": "The EC serializes the I2C transaction and uses temporary command and response storage. Read copies into caller storage only after a zero transport result.",
+      "returns": "Returns zero or the EC transport status, which can be a negative I2C error or a positive EC status or short-transfer count."
+    },
+    {
+      "id": "related-gaokun-ucsi-register-read",
+      "names": [
+        "gaokun_ec_ucsi_get_reg"
+      ],
+      "role": "Fetch the Huawei Gaokun EC's seven-byte port-update and mux-status register block.",
+      "context": "Use sleepable context with live EC state and writable struct gaokun_ucsi_reg output.",
+      "lifetime": "The EC serializes the transaction. The helper copies the payload from its temporary response into the supplied structure only on success.",
+      "returns": "Returns zero or the EC transport status, which can be positive as well as negative."
+    },
+    {
+      "id": "related-gaokun-ucsi-acknowledge",
+      "names": [
+        "gaokun_ec_ucsi_pan_ack"
+      ],
+      "role": "Acknowledge a Gaokun EC UCSI port update by sending the port bit or the no-update sentinel encoding.",
+      "context": "Use sleepable context with the zero-based EC port index or GAOKUN_UCSI_NO_PORT_UPDATE. The source computes the shift before checking the sentinel, so the -1 sentinel reaches a negative shift in this release.",
+      "lifetime": "The helper uses temporary request storage and holds no new EC reference. The encoded acknowledgement is zero for the sentinel.",
+      "returns": "Returns zero or the EC transport status, which can be positive as well as negative."
+    },
+    {
+      "id": "related-yoga-ucsi-version",
+      "names": [
+        "yoga_c630_ec_ucsi_get_version"
+      ],
+      "role": "Read the two UCSI version bytes from the Yoga C630 embedded controller.",
+      "context": "Use sleepable context on a live EC. The EC mutex covers both synchronous transactions.",
+      "lifetime": "The result is an inline scalar and the EC remains owned by its caller.",
+      "returns": "Returns the combined 16-bit version. A negative transport error is converted to u16 by the return type in this release."
+    },
+    {
+      "id": "related-yoga-ucsi-data",
+      "names": [
+        "yoga_c630_ec_ucsi_read",
+        "yoga_c630_ec_ucsi_write"
+      ],
+      "role": "Exchange UCSI status and message data or a control command with the Yoga C630 EC over SMBus.",
+      "context": "Use sleepable context with a live EC. Present a 20-byte writable read buffer or eight-byte readable write buffer.",
+      "lifetime": "The caller owns its buffer through the transaction. The EC lock serializes access.",
+      "returns": "Returns a negative SMBus error or zero for any nonnegative SMBus result, including a short read."
+    },
+    {
+      "id": "related-db8500-usb-wakeup-state",
+      "names": [
+        "prcmu_release_usb_wakeup_state"
+      ],
+      "role": "Release DB8500 PRCMU power constraints requested for a USB wakeup.",
+      "context": "Use sleepable PM context. The helper holds a mailbox mutex and waits for the firmware acknowledgement without a local timeout.",
+      "lifetime": "It operates on shared PRCMU state and takes no caller-owned reference.",
+      "returns": "Returns zero or -EIO for a mismatched acknowledgement or a remaining APE voltage request. The disabled MFD_DB8500_PRCMU stub returns zero."
+    },
+    {
+      "id": "related-tegra-legacy-padctl-lifecycle",
+      "names": [
+        "tegra_xusb_padctl_legacy_probe",
+        "tegra_xusb_padctl_legacy_remove"
+      ],
+      "role": "Bind or unbind the Tegra124 legacy XUSB pin controller and its PCIe and SATA PHY providers.",
+      "context": "Use sleepable platform probe or teardown context on a device whose firmware node matches the legacy table.",
+      "lifetime": "Probe uses devres for the pin controller, PHYs, mapping and reset handle, and deasserts reset during setup. Remove reasserts reset and devres releases the objects.",
+      "returns": "Probe returns zero or a negative resource, reset or registration error. Remove returns the reset-assert result and logs failure."
+    },
+    {
+      "id": "related-pci-thunderbolt-ancestry",
+      "names": [
+        "pci_is_thunderbolt_attached"
+      ],
+      "role": "Check whether a PCI device or any upstream bridge is marked as a Thunderbolt device.",
+      "context": "Pass a live PCI device and protect its topology against removal while walking upstream.",
+      "lifetime": "Only borrowed device pointers are used.",
+      "returns": "Returns true on the first is_thunderbolt match and false otherwise."
+    },
+    {
+      "id": "related-kcov-usb-remote",
+      "names": [
+        "kcov_remote_start_usb",
+        "kcov_remote_start_usb_softirq"
+      ],
+      "role": "Start optional KCOV collection for a USB remote-work section tagged with a USB-subsystem instance ID.",
+      "context": "Use a valid KCOV instance ID and a registered remote handle. Start supports task or genuine softirq context. The softirq wrapper skips other contexts, including hard IRQ.",
+      "lifetime": "Pair the start and stop for the section and avoid nesting in the same context. Use kcov_remote_stop_softirq with the softirq wrapper.",
+      "returns": "Both are void. Unknown handles have no effect and builds without KCOV provide empty stubs."
+    },
+    {
+      "id": "related-usbfs-asyncio-signal",
+      "names": [
+        "kill_pid_usb_asyncio"
+      ],
+      "role": "Deliver a usbfs asynchronous I/O completion signal using a saved PID, credentials and user cookie.",
+      "context": "Use with referenced PID and credentials. For 32-bit userspace on a big-endian 64-bit kernel, the caller encodes its cookie in sival_int for the legacy signal layout.",
+      "lifetime": "The helper does target lookup under RCU, checks permission with the supplied credentials and sends to the task group under the signal-handler lock. It borrows caller references and copies the user cookie as an opaque value.",
+      "returns": "Returns zero on success or a negative signal, lookup or permission error, including -EINVAL for an invalid signal, -ESRCH for a missing task or task signal state and -EPERM for a credentials mismatch."
+    },
+    {
+      "id": "related-wcd-typec-headset-events",
+      "names": [
+        "wcd_mbhc_typec_report_plug",
+        "wcd_mbhc_typec_report_unplug"
+      ],
+      "role": "Report insertion or removal of an analog Type-C headset to Qualcomm WCD headset detection.",
+      "context": "Use an initialized MBHC instance configured with a Type-C analog mux. Call in a context suitable for its codec register and clock callbacks.",
+      "lifetime": "The plug helper enables left detection and the optional clock. The unplug helper disables both and resets the detection type. Both queue work that requires the MBHC instance to remain live.",
+      "returns": "Returns -EINVAL without a valid analog-mux MBHC object or zero after scheduling detection work."
+    },
+    {
+      "id": "related-q6afe-usb-device-binding",
+      "names": [
+        "afe_port_send_usb_dev_param"
+      ],
+      "role": "Send ALSA card and PCM indices to the Qualcomm DSP AFE USB device interface.",
+      "context": "Use sleepable context with a live AFE port and valid card and PCM indices. The command combines them into the device token.",
+      "lifetime": "The helper copies the device parameter into a temporary APR payload and waits for command completion.",
+      "returns": "Returns zero or a negative APR allocation, send, timeout or DSP error."
+    },
+    {
+      "id": "related-q6afe-usb-port-format",
+      "names": [
+        "q6afe_usb_port_prepare"
+      ],
+      "role": "Record the sample rate, channel count and bit width for an AFE USB port and send the port's USB format parameters.",
+      "context": "Use sleepable context with a live port and configuration. The USB LPCM endianness and service interval sent here come from the port's existing configuration.",
+      "lifetime": "The helper copies scalar format fields into the live port and submits synchronous APR messages with temporary payloads.",
+      "returns": "Returns no value. The DSP command errors are logged and the copied format fields remain stored."
+    },
+    {
+      "id": "related-mt76-usb-transport-init",
+      "names": [
+        "__mt76u_init",
+        "mt76u_init"
+      ],
+      "role": "Initialize the MT76 USB control channel, endpoint map and USB RX and status workers.",
+      "context": "Use sleepable USB probe context with an allocated MT76 device and live interface. The double-underscore form takes a custom bus-operations table and mt76u_init selects the standard USB table.",
+      "lifetime": "The device retains the operations pointer and owns USB worker state. The shared control buffer is devres-managed and the helper associates MT76 data with the USB device.",
+      "returns": "Returns zero or a negative error from control-buffer allocation, endpoint mapping or worker startup. Some transport state can already be initialized on failure."
+    },
+    {
+      "id": "related-mt76-usb-vendor-request",
+      "names": [
+        "__mt76u_vendor_request",
+        "mt76u_vendor_request"
+      ],
+      "role": "Submit a synchronous control request to an MT76 device's endpoint zero.",
+      "context": "Use sleepable context and hold usb_ctrl_mtx for the double-underscore entry point. The other entry point acquires it internally. Supply a USB-transfer-suitable optional data buffer.",
+      "lifetime": "The caller retains the data buffer through completion. Retry is bounded, and a device-removal or protocol error sets the removed flag.",
+      "returns": "Returns the nonnegative byte count, including a short transfer, or a negative errno. A previously marked removed device returns -EIO before transfer."
+    },
+    {
+      "id": "related-mt76-usb-raw-register",
+      "names": [
+        "___mt76u_rr",
+        "___mt76u_wr"
+      ],
+      "role": "Read or write a 32-bit MT76 register through a selected USB vendor request.",
+      "context": "Use sleepable context and hold usb_ctrl_mtx because the helpers reuse the transport's shared control buffer.",
+      "lifetime": "The helpers split the register address into upper value and lower index and access the value in little-endian form. The caller protects the transport lifetime.",
+      "returns": "Read returns the register value after exactly four bytes or all ones on transfer failure or short read. Write is void and discards the transfer status."
+    },
+    {
+      "id": "related-mt76-usb-split-register-write",
+      "names": [
+        "mt76u_single_wr"
+      ],
+      "role": "Write a 32-bit MT76 value as two 16-bit vendor requests at consecutive halfword offsets.",
+      "context": "Use sleepable context. The helper takes usb_ctrl_mtx across the two operations.",
+      "lifetime": "The low halfword is written first, followed by the high halfword at offset plus two. The writes can complete independently.",
+      "returns": "Returns no value and ignores both request results."
+    },
+    {
+      "id": "related-mt76-usb-buffer-read",
+      "names": [
+        "mt76u_read_copy"
+      ],
+      "role": "Copy an MT76 device register or memory range through batched extended USB vendor reads.",
+      "context": "Use sleepable context and provide writable storage for the requested length rounded up to a multiple of four. The transport mutex covers access to its shared bounce buffer.",
+      "lifetime": "The caller owns the destination. The helper can leave it partially written and copies the requested batch size even after a nonnegative short read.",
+      "returns": "Returns no value. A negative request status stops further batches."
+    },
+    {
+      "id": "related-mt76-usb-queue-lifecycle",
+      "names": [
+        "mt76u_alloc_mcu_queue",
+        "mt76u_alloc_queues",
+        "mt76u_queues_deinit"
+      ],
+      "role": "Allocate the MCU RX or main RX and TX queues, or drain and release the USB queue resources.",
+      "context": "Use sleepable transport setup or teardown context with initialized endpoint and worker state.",
+      "lifetime": "RX setup allocates URBs and buffers and submits receive requests before returning. Deinit stops both directions and tears down their workers and queue resources. Failed allocation can leave partial setup requiring cleanup.",
+      "returns": "Allocation returns zero or a negative resource or initial submit error. Deinit is void."
+    },
+    {
+      "id": "related-mt76-usb-rx-suspend",
+      "names": [
+        "mt76u_stop_rx",
+        "mt76u_resume_rx"
+      ],
+      "role": "Pause or restart MT76 USB receive queues.",
+      "context": "Use sleepable context and serialize with device reset, remove and other queue transitions.",
+      "lifetime": "Stop disables the RX worker and poisons allocated RX URBs. Resume unpoisons and submits them, then reenables the worker only after successful submission to every queue.",
+      "returns": "Stop is void. Resume returns zero or the first submission error and can leave earlier queues submitted."
+    },
+    {
+      "id": "related-mt76-usb-tx-stop",
+      "names": [
+        "mt76u_stop_tx"
+      ],
+      "role": "Drain MT76 USB outbound transfers and pending status before stop or teardown.",
+      "context": "Use sleepable context with the caller stopping new submissions. The helper waits up to HZ divided by five for queued transfers.",
+      "lifetime": "If the wait expires it kills transmit URBs and completes queued skbs in software. It synchronously cancels status work, restarts the status worker, and flushes recorded transmit status.",
+      "returns": "Returns no value. A drain timeout is logged."
+    },
+    {
+      "id": "related-mt7663-usb-sdio-register-map",
+      "names": [
+        "mt7663_usb_sdio_reg_map"
+      ],
+      "role": "Supply register base offsets for the MT7663 USB and SDIO transport.",
+      "context": "Use the MT7615 family's register-map indices for the MT7663 chip.",
+      "lifetime": "The constant mapping has static storage.",
+      "returns": "Each designated entry contains a register block base offset."
+    },
+    {
+      "id": "related-mt7663-usb-sdio-registration",
+      "names": [
+        "mt7663_usb_sdio_register_device"
+      ],
+      "role": "Initialize and register an MT7663 USB or SDIO MAC with mac80211, including transport TX capabilities.",
+      "context": "Use sleepable probe context with the transport already initialized.",
+      "lifetime": "The device retains hardware registration, TX headroom and scatter-gather settings. Setup queues MCU work after registration and obtains debugfs status last.",
+      "returns": "Returns zero or a negative setup, device registration or debugfs error. A final debugfs failure can occur after registration and work submission."
+    },
+    {
+      "id": "related-mt76-usb-sdio-tx-status",
+      "names": [
+        "mt7663_usb_sdio_tx_status_data",
+        "mt7921_usb_sdio_tx_status_data",
+        "mt7925_usb_sdio_tx_status_data"
+      ],
+      "role": "Poll station state for the corresponding MT7663, MT7921 or MT7925 transmit-status callback.",
+      "context": "Use sleepable status worker context with live driver state, since the polling routine holds its device mutex.",
+      "lifetime": "The helpers borrow the MT76 device and update station state. The update argument is unused.",
+      "returns": "All three return false after polling."
+    },
+    {
+      "id": "related-mt7663-usb-sdio-tx-prepare",
+      "names": [
+        "mt7663_usb_sdio_tx_prepare_skb"
+      ],
+      "role": "Prepare an MT7663 transmit skb with a TX descriptor, optional USB length header and aligned padding.",
+      "context": "Use the MT7663 TX queue path with sufficient writable headroom and initialized skb control metadata and station state.",
+      "lifetime": "The skb is changed in place and associated with a packet ID before padding. Padding failure removes the ID and can release the skb or its final fragment through skb_pad.",
+      "returns": "Returns zero or -ENOMEM from padding."
+    },
+    {
+      "id": "related-mt7921-usb-sdio-tx-prepare",
+      "names": [
+        "mt7921_usb_sdio_tx_prepare_skb"
+      ],
+      "role": "Prepare an MT7921 transmit skb with its TX descriptor, bus header and padding.",
+      "context": "Use the chip's TX queue path with valid skb control metadata. The helper ensures writable descriptor and header headroom and selects a bus-specific packet type.",
+      "lifetime": "The skb is changed in place and associated with a packet ID. Padding failure removes the ID and can release the skb or its final fragment through skb_pad.",
+      "returns": "Returns -EINVAL if the skb length is at most ETH_HLEN, the headroom or padding error, or zero."
+    },
+    {
+      "id": "related-mt7925-usb-sdio-tx-prepare",
+      "names": [
+        "mt7925_usb_sdio_tx_prepare_skb"
+      ],
+      "role": "Prepare an MT7925 USB or SDIO transmit skb with TX descriptor, bus header and padding.",
+      "context": "Use the chip's TX queue path with valid skb control metadata and sufficient writable descriptor and header headroom.",
+      "lifetime": "The skb is changed in place and associated with a packet ID. Padding failure removes the ID and can release the skb or its final fragment through skb_pad.",
+      "returns": "Returns -EINVAL for a length at most ETH_HLEN, -ENOMEM on padding failure, or zero."
+    },
+    {
+      "id": "related-mt76-usb-sdio-tx-completion",
+      "names": [
+        "mt7663_usb_sdio_tx_complete_skb",
+        "mt7921_usb_sdio_tx_complete_skb",
+        "mt7925_usb_sdio_tx_complete_skb",
+        "mt76x02u_tx_complete_skb"
+      ],
+      "role": "Restore the normal skb data offset after device transmission and hand the skb to MT76 completion.",
+      "context": "Use the matching chip callback only on an entry prepared for that transport. MT7921 and MT7925 read station information from the TX descriptor before removing it and can update aggregation state.",
+      "lifetime": "The completion hands the skb to mt76_tx_complete_skb for final status processing. The callback reads the queue entry as caller-owned metadata.",
+      "returns": "All four return no value."
+    },
+    {
+      "id": "related-mt76x02-usb-tx-prepare",
+      "names": [
+        "mt76x02u_tx_prepare_skb"
+      ],
+      "role": "Insert MT76x02 transmit metadata, queue routing and USB DMA alignment into the packet.",
+      "context": "Use in the matching USB TX path with TX queue and endpoint configuration, valid skb metadata and space for headers.",
+      "lifetime": "The skb is changed in place and associated with a packet ID. On a padding error the helper removes the recorded ID when a WCID is supplied, and skb_pad can release the skb or its final fragment.",
+      "returns": "Returns zero or -ENOMEM from padding."
+    },
+    {
+      "id": "related-mt76x02-usb-mac-start",
+      "names": [
+        "mt76x02u_mac_start"
+      ],
+      "role": "Enable transmit followed by receive for the MT76x02 USB MAC and restore the RX filter.",
+      "context": "Use sleepable hardware bring-up context with the register bus operational.",
+      "lifetime": "The helper resets counters and updates hardware enable bits in place. The requested enables may already be set when a DMA wait fails.",
+      "returns": "Returns zero or -ETIMEDOUT when either DMA readiness poll expires."
+    },
+    {
+      "id": "related-mt76x02-usb-beacon-config",
+      "names": [
+        "mt76x02u_init_beacon_config",
+        "mt76x02u_exit_beacon_config"
+      ],
+      "role": "Set up or stop periodic MT76x02 USB beacon work.",
+      "context": "Use sleepable setup or teardown context. Stop the beacon activity before freeing the controller state.",
+      "lifetime": "Init installs static beacon operations and initializes the pre-TBTT timer and work item. Exit disables beacon generation on a present device and drains the timer and work, including work that rearmed the timer.",
+      "returns": "Both return no value."
+    },
+    {
+      "id": "related-mt76x02-usb-mcu-operations",
+      "names": [
+        "mt76x02u_init_mcu"
+      ],
+      "role": "Assign the MT76x02 USB MCU command operations and packet framing sizes.",
+      "context": "Call during device setup before submitting MCU work.",
+      "lifetime": "The operations table has static lifetime and is borrowed by the MT76 device.",
+      "returns": "Returns no value."
+    },
+    {
+      "id": "related-mt76x02-usb-firmware-reset",
+      "names": [
+        "mt76x02u_mcu_fw_reset"
+      ],
+      "role": "Request an MT76x02 MCU firmware reset with a USB vendor control message.",
+      "context": "Use sleepable device setup or reset context with initialized MT76 USB transport.",
+      "lifetime": "The operation updates device state and holds the transport's control mutex within the request.",
+      "returns": "Returns no value and discards the request status."
+    },
+    {
+      "id": "related-mt76x02-usb-firmware-upload",
+      "names": [
+        "mt76x02u_mcu_fw_send_data"
+      ],
+      "role": "Upload firmware data to the MT76x02 MCU in bounded USB bulk chunks.",
+      "context": "Use sleepable firmware-loading context with the in-band endpoint ready. Supply a readable firmware buffer and a four-byte-aligned maximum transfer size greater than the eight framing bytes.",
+      "lifetime": "The helper owns a temporary transfer buffer and borrows the firmware through return. Previously transferred blocks stay programmed if a later request fails.",
+      "returns": "Returns zero on completion or -ENOMEM or the first bulk upload error. The preceding register-write helpers discard their status."
+    },
+    {
+      "id": "related-mt792x-usb-register-operations",
+      "names": [
+        "mt792xu_rr",
+        "mt792xu_wr",
+        "mt792xu_rmw"
+      ],
+      "role": "Read, write or update an MT792x register with extended USB vendor requests.",
+      "context": "Use sleepable context and a live MT76 transport. These wrappers hold the control mutex across one operation, including both accesses in a read-modify-write.",
+      "lifetime": "The caller retains the device. Read-modify-write preserves old bits outside the mask and ORs the supplied value into the resulting word.",
+      "returns": "Read returns the register value or all ones for a failed or short read. Write is void. Read-modify-write returns the computed word and has no write-status result."
+    },
+    {
+      "id": "related-mt792x-usb-memory-write",
+      "names": [
+        "mt792xu_copy"
+      ],
+      "role": "Write an MT792x device memory range through batched extended USB vendor requests.",
+      "context": "Use sleepable context and provide readable source storage through the length rounded up to a multiple of four.",
+      "lifetime": "The helper holds the transport's control mutex, copies each batch through a shared bounce buffer and keeps no caller pointer after return.",
+      "returns": "Returns no value. A negative request stops copying after any earlier batches and short nonnegative transfers are treated as completed batches."
+    },
+    {
+      "id": "related-mt792x-usb-mcu-power",
+      "names": [
+        "mt792xu_mcu_power_on"
+      ],
+      "role": "Turn on the MT792x USB MCU and wait for firmware power acknowledgement.",
+      "context": "Use sleepable setup context and a live USB control channel.",
+      "lifetime": "The helper sends the request and polls controller state without allocating any lasting resource.",
+      "returns": "Returns the power-request result if nonzero, -EIO if firmware fails to acknowledge in time, or zero."
+    },
+    {
+      "id": "related-mt792x-usb-dma-config",
+      "names": [
+        "mt792xu_dma_init"
+      ],
+      "role": "Program the MT792x USB WLAN DMA engines, RX/TX state and padding options.",
+      "context": "Use sleepable context with firmware and USB register access ready. Fresh initialization also reroutes events to endpoint four and sets endpoint reset options.",
+      "lifetime": "The settings are written to the live controller. Some programming precedes possible endpoint-reconfiguration failure.",
+      "returns": "Returns zero for resume or success, or -ETIMEDOUT if the RX DMA stays busy when changing the events endpoint during fresh initialization."
+    },
+    {
+      "id": "related-mt792x-usb-subsystem-reset",
+      "names": [
+        "mt792xu_wfsys_reset"
+      ],
+      "role": "Reset the MT7921 or MT7925 USB WLAN subsystem and wait for its init-done status.",
+      "context": "Use sleepable setup or recovery context with exclusive control of the affected hardware.",
+      "lifetime": "The chip-specific sequence changes endpoint options and the subsystem reset register, then polls for completion.",
+      "returns": "Returns zero when the done bits match or -ETIMEDOUT when polling is exhausted. USB register access errors are indistinguishable from their read or write fallback results here."
+    },
+    {
+      "id": "related-mt792x-usb-initial-recovery",
+      "names": [
+        "mt792xu_init_reset"
+      ],
+      "role": "Reset the MT792x device during initialization recovery and restore its receive path.",
+      "context": "Use sleepable serialized reset context with queue setup already in place.",
+      "lifetime": "The reset flag marks the transition. The helper wakes MCU waiters, purges MCU responses, stops both transfer directions and resumes RX after resetting the hardware.",
+      "returns": "Returns the RX resume result. The WLAN subsystem reset result is ignored."
+    },
+    {
+      "id": "related-mt792x-usb-stop",
+      "names": [
+        "mt792xu_stop"
+      ],
+      "role": "Stop the MT792x USB TX path before calling the common chip stop.",
+      "context": "Use sleepable mac80211 stop context with live device and queue state.",
+      "lifetime": "The helper drains the USB TX path. It always passes false to the common stop helper regardless of the suspend argument.",
+      "returns": "Returns no value."
+    },
+    {
+      "id": "related-mt792x-usb-disconnect",
+      "names": [
+        "mt792xu_disconnect"
+      ],
+      "role": "Remove the bound MT792x USB network device and its transport queues.",
+      "context": "Use sleepable USB disconnect context after probe has set the interface data.",
+      "lifetime": "The helper cancels initialization work. For a device marked initialized it unregisters mac80211, resets the WLAN subsystem during cleanup, drains and frees transport queues, clears interface data, drops the USB device reference and frees MT76 state.",
+      "returns": "Returns no value. Without the initialized flag it returns after cancelling initialization work."
+    },
+    {
+      "id": "related-rt2x00-usb-vendor-request",
+      "names": [
+        "rt2x00usb_vendor_request"
+      ],
+      "role": "Submit an RT2x00 synchronous vendor request to the USB control endpoint.",
+      "context": "Use sleepable context, a present device and correct vendor request direction. Each attempt passes half the caller's timeout to the USB transfer and retries until the deadline or disappearance is detected.",
+      "lifetime": "The caller keeps the transfer buffer valid through return. The driver can clear its present flag on a terminal USB error.",
+      "returns": "Returns zero for any nonnegative USB completion, including short transfer, or the final negative errno. An already absent device yields -ENODEV."
+    },
+    {
+      "id": "related-rt2x00-usb-buffered-request",
+      "names": [
+        "rt2x00usb_vendor_req_buff_lock",
+        "rt2x00usb_vendor_request_buff"
+      ],
+      "role": "Perform RT2x00 vendor control I/O through the shared CSR bounce buffer.",
+      "context": "Use sleepable context. The _lock form requires the CSR mutex held by the caller and a single buffer no larger than CSR_CACHE_SIZE. The other form takes the mutex and chunks the request.",
+      "lifetime": "Caller-owned data is copied into or out of the shared buffer. Earlier chunks can complete before a later failure. A short control read can still cause a full chunk to be copied from the cache.",
+      "returns": "Returns zero or the request error. The locked helper returns -ENOMEM for a missing or undersized CSR cache."
+    },
+    {
+      "id": "related-rt2x00-usb-register-busy",
+      "names": [
+        "rt2x00usb_regbusy_read"
+      ],
+      "role": "Poll a selected register field until the RT2x00 device reports it clear.",
+      "context": "Hold the CSR mutex and use sleepable context for the control reads. Supply a writable register value output.",
+      "lifetime": "The caller owns the output and the helper repeatedly updates it until the busy field clears.",
+      "returns": "Returns one when it reads a clear field, zero on timeout with the output set to all ones, or -ENODEV if initially absent. The register read wrapper discards I/O errors and leaves a zero value on negative status, which can also satisfy the clear test."
+    },
+    {
+      "id": "related-rt2x00-usb-register-read-async",
+      "names": [
+        "rt2x00usb_register_read_async"
+      ],
+      "role": "Submit an anchored asynchronous USB read of one RT2x00 register word.",
+      "context": "The initial allocation and submission can run in atomic context. Always supply a callback suitable for URB completion context.",
+      "lifetime": "The callback receives the URB status and decoded word, which is valid only after a successful full read. Returning true attempts to resubmit the same URB. Device teardown drains anchored requests.",
+      "returns": "Returns no value. Allocation or submission failures provide no completion callback for the failed attempt."
+    },
+    {
+      "id": "related-rt2x00-usb-queue-kick",
+      "names": [
+        "rt2x00usb_kick_queue",
+        "rt2x00usb_clear_entry"
+      ],
+      "role": "Start eligible RT2x00 USB queue transfers or reset an entry's flags and retry receive submission.",
+      "context": "Use normal queue serialization with initialized endpoints and entries. The kick helper acts on four access-category TX queues and the RX queue. Clear_entry resubmits only RX entries.",
+      "lifetime": "The queue owns entry buffers and URBs throughout submission and completion.",
+      "returns": "Both return no value."
+    },
+    {
+      "id": "related-rt2x00-usb-queue-flush",
+      "names": [
+        "rt2x00usb_flush_queue"
+      ],
+      "role": "Flush the designated TX or RX queue, optionally dropping posted entries first.",
+      "context": "Use sleepable context with the queue's workqueue available. If drop is set, outstanding entries are killed before waiting.",
+      "lifetime": "Queue completion work reclaims entries. The helper allows up to ten 50 ms sleep cycles while driving the completion worker.",
+      "returns": "Returns no value even if the queue is still nonempty after waiting."
+    },
+    {
+      "id": "related-rt2x00-usb-watchdog",
+      "names": [
+        "rt2x00usb_watchdog"
+      ],
+      "role": "Recover from timed-out RT2x00 USB transmissions.",
+      "context": "Use sleepable watchdog context because recovery flushes queues.",
+      "lifetime": "For a nonempty TX queue with an expired DMA entry, the helper stops the queue, drops outstanding work through the flush path and restarts it.",
+      "returns": "Returns no value."
+    },
+    {
+      "id": "related-rt2x00-usb-radio-disable",
+      "names": [
+        "rt2x00usb_disable_radio"
+      ],
+      "role": "Send the RT2x00 USB RX control request used to disable the radio path.",
+      "context": "Use sleepable device control context with live RT2x00 transport.",
+      "lifetime": "The helper changes receiver state through the live transport.",
+      "returns": "Returns no value and discards the request status."
+    },
+    {
+      "id": "related-rt2x00-usb-queue-lifecycle",
+      "names": [
+        "rt2x00usb_initialize",
+        "rt2x00usb_uninitialize"
+      ],
+      "role": "Map RT2x00 USB endpoints and allocate queue entries, or quiesce and release them.",
+      "context": "Use sleepable driver lifecycle context with initialized device and queue metadata.",
+      "lifetime": "Uninitialize kills anchored URBs, cancels the TX status timer and completion work, and frees queue resources. Initialize invokes this cleanup after failure.",
+      "returns": "Initialize returns zero or a negative endpoint or allocation error. Uninitialize is void."
+    },
+    {
+      "id": "related-rt2x00-usb-probe-disconnect",
+      "names": [
+        "rt2x00usb_probe",
+        "rt2x00usb_disconnect"
+      ],
+      "role": "Bind or remove an RT2x00 USB Wi-Fi device using the caller's chip operations.",
+      "context": "Use sleepable USB driver lifecycle context and valid chip and mac80211 operations. The initial USB reset result is ignored.",
+      "lifetime": "Probe owns mac80211 hardware state and register buffers and creates a devres-managed URB anchor. Disconnect removes the RT2x00 device, frees the allocations and clears interface data.",
+      "returns": "Probe returns zero or the allocation, register setup or library probe error. Disconnect is void."
+    },
+    {
+      "id": "related-rt2x00-usb-pm",
+      "names": [
+        "rt2x00usb_suspend",
+        "rt2x00usb_resume"
+      ],
+      "role": "Delegate RT2x00 USB interface PM callbacks to the common RT2x00 library.",
+      "context": "Use sleepable PM context on a successfully bound interface.",
+      "lifetime": "The interface data supplies a borrowed mac80211 hardware object and the library retains the device across suspend and resume.",
+      "returns": "Both return the matching library operation result. Suspend ignores its pm_message_t argument."
+    },
+    {
+      "id": "related-rtlwifi-usb-lifecycle",
+      "names": [
+        "rtl_usb_probe",
+        "rtl_usb_disconnect"
+      ],
+      "role": "Bind or remove a legacy rtlwifi USB network adapter with chip HAL operations.",
+      "context": "Use sleepable USB driver lifecycle context and live chip configuration. Disconnect can wait for asynchronous firmware loading to finish.",
+      "lifetime": "Probe allocates mac80211 hardware and USB I/O state and registers the interface. Disconnect unregisters it, stops and releases core and USB resources, clears interface data and frees the hardware object.",
+      "returns": "Probe returns zero or -ENOMEM for initial allocation, or -ENODEV for later failures. Disconnect is void."
+    },
+    {
+      "id": "related-rtw88-usb-lifecycle",
+      "names": [
+        "rtw_usb_probe",
+        "rtw_usb_disconnect"
+      ],
+      "role": "Bind or remove an rtw88 USB adapter using the matched chip data.",
+      "context": "Use sleepable USB lifecycle context with driver_info describing the correct chip.",
+      "lifetime": "A normal bind owns mac80211, TX and RX state. When the hardware is asked to switch to USB3, probe releases its partially initialized state before device re-enumeration. Disconnect cancels RX, unregisters hardware, releases queues and resets the USB device if still attached.",
+      "returns": "Probe returns zero after registration or after initiating a mode switch, or a negative setup or registration error. Disconnect is void and skips an interface with no data."
+    },
+    {
+      "id": "related-rtw89-usb-lifecycle",
+      "names": [
+        "rtw89_usb_probe",
+        "rtw89_usb_disconnect"
+      ],
+      "role": "Bind or remove an rtw89 USB adapter using the matched chip, variant and USB operations.",
+      "context": "Use sleepable USB driver lifecycle context and valid driver_info.",
+      "lifetime": "Probe creates core and TX and RX state and starts RX after successful registration. Disconnect cancels TX and RX, unregisters and releases the core, clears interface data during deinit and frees the hardware object.",
+      "returns": "Probe returns zero or a negative initialization or registration error. Disconnect is void and skips an interface with no data."
+    }
+  ]
+}
