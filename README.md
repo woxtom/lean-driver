@@ -4,7 +4,7 @@ lean-driver 是一个用 Lean 4 编写、验证并生成 Linux 内核驱动的�
 
 项目使用 [Lean 4.19.0](lean-toolchain)，目标内核为 **Linux 7.1.8**，集成测试运行在 ARM64 上。
 
-- **编写 USB 驱动**可以先跑通下面的数位板示例，再按[设备协议选择驱动类型](#为自己的-usb-设备编写驱动)。已有绑定覆盖所需操作时，只需编写两个 Lean 文件。
+- **上手编写驱动**可以先跑通下面的 USB 数位板示例。USB 目前提供最完整的[驱动编写工具](#为自己的-usb-设备编写驱动)，支持查询可用操作、检查独立设备包并生成证明清单。
 - **了解框架实现**可以先看[系统架构](#系统架构)，再跟着一份[数位板报告](#从-usb-报告到-linux-输入事件)看驱动如何解码和上报事件，也可以查看 [8 个内置驱动](#内置驱动)的证明和生成源码。
 
 ## 快速开始
@@ -55,61 +55,33 @@ make check
 
 ### 系统架构
 
-双线框标出 Lean 证明覆盖的部分。左侧展示寄存器回调如何转换为 C 子集的抽象语法树（AST），右侧展示 USB 设备规约如何约束驱动实现。两条路径可以组合。图中从设备模型到 Linux 绑定的源码路径均相对于 [`Driver/`](Driver/)。
+[设备模型](Driver/Hardware/)描述硬件如何响应操作，[子系统契约](Driver/Subsystems/)规定驱动应向调用者提供什么行为。不同设备共用下图的开发流程，具体的操作、证明要求和 [Linux 绑定](Driver/Linux/)由设备和子系统决定。
 
-```text
-┌───────────────────────┐   ┌───────────────────────┐   ┌───────────────────────┐
-│       设备模型        │   │      子系统契约       │   │    Linux 内核模型     │
-├───────────────────────┤   ├───────────────────────┤   ├───────────────────────┤
-│       Hardware/       │   │      Subsystems/      │   │   Linux/Model.lean    │
-│ 寄存器、DMA、报告格式 │   │ 操作、事件、状态转移  │   │  资源、锁、访问条件   │
-└───────────┬───────────┘   └───────────┬───────────┘   └───────────┬───────────┘
-            ▼                           ▼                           ▼
-╔═══════════════════════════════════════════════════════════════════════════════╗
-║                         Lean 4   驱动实现与形式化证明                         ║
-╟───────────────────────────────────────┬───────────────────────────────────────╢
-║            寄存器回调 DSL             │          USB 设备规约与实现           ║
-║  Core/  +  Drivers/                   │  Agent/Usb.lean                       ║
-║  GPIO、EDU DMA、OHCI 端口等           │  内置 USB 目标或独立设备包            ║
-║  Expr / Stmt / Callback               │  DeviceSpec + VerifiedDriver          ║
-║  算术、MMIO、DMA 原语                 │  报告解码、命令序列、收发策略         ║
-║  ↓  Backend/Lowering.lean             │  ↓  按设备类型检查实现与证明          ║
-║  C 子集 AST   Backend/CSubset.lean    │  满足所选 USB 契约的程序              ║
-║  证明返回值、状态与事件轨迹等价       │  证明解码结果、队列上界等性质         ║
-╟───────────────────────────────────────┴───────────────────────────────────────╢
-║  Proofs/    设备行为、DMA 所有权、请求取消与排空、挂起与恢复                  ║
-║  公理审计   Proofs/Audit.lean  +  Agent/Usb/Audit.lean                        ║
-╚═══════════════════════════════════════╤═══════════════════════════════════════╝
-──────────────────  证明边界  ───  C 文本与手写模板需另行验证  ──────────────────
-                                        ▼
-┌───────────────────────────────────────────────────────────────────────────────┐
-│                            C 源码生成与 Linux 绑定                            │
-├───────────────────────────────────────┬───────────────────────────────────────┤
-│  Backend/EmitC.lean                   │  Linux/ 下的手写 C 模板               │
-│  打印 C 表达式、回调与锁操作          │  注册设备、管理请求、处理断开与恢复   │
-├───────────────────────────────────────┴───────────────────────────────────────┤
-│     按目标组合代码    emitPlatform  /  AsyncDma.emit  /  Linux.Usb.render     │
-└───────────────────────────────────────┬───────────────────────────────────────┘
-                                        ▼
-┌───────────────────────────────────────────────────────────────────────────────┐
-│                                构建入口与输出                                 │
-├───────────────────────────────────────┬───────────────────────────────────────┤
-│  内置驱动   make generate             │  USB 包   scripts/usb-driver build    │
-│  Driver/Targets.lean                  │  UsbDevice.lean + UsbDriver.lean      │
-│  Main.lean                            │  scripts/usb/Render.lean              │
-│  generated/   8 个 C 驱动             │  build/usb/<名称>/   C、Kbuild、清单  │
-└───────────────────────────────────────┴───────────────────────────────────────┘
-                                        ▼
-┌───────────────────────────────────────────────────────────────────────────────┐
-│                                  验证与测试                                   │
-├───────────────────────────────────────┬───────────────────────────────────────┤
-│  本地检查   make check                │  内核集成   make qemu                 │
-│  证明审计、产物比对、USB 包测试       │  Linux 7.1.8 / ARM64 内核与模块       │
-│  tests/host/   C 与 Lean 差分测试     │  tests/qemu/   虚拟设备集成测试       │
-└───────────────────────────────────────┴───────────────────────────────────────┘
+```mermaid
+flowchart TD
+    subgraph lean["Lean 4 · 形式化验证与公理审计"]
+        model["设备模型"] --> impl["驱动实现"]
+        contract["子系统契约"] --> impl
+        impl -->|证明所选性质| checked["通过验证的驱动逻辑"]
+    end
+
+    checked --> emit["代码生成器"]
+    glue["Linux 绑定与 C 模板"] --> emit
+    emit --> source["Linux 驱动 C 源码"]
+    source --> check["本地检查<br/>make check"]
+    check --> qemu["ARM64 集成测试<br/>make qemu"]
+
+    classDef core fill:#e8f1ff,stroke:#5275ad,color:#18365e
+    classDef code fill:#e1f5ed,stroke:#36826c,color:#124d3c
+    classDef template fill:#fff2d9,stroke:#b97d25,color:#704410
+    class model,contract,impl,checked core
+    class emit,source code
+    class glue template
 ```
 
-内置 USB 鼠标和独立数位板示例共用 [`interrupt-input` 绑定](Driver/Linux/Usb/Input.lean)。[字段生成器](Driver/Linux/Input.lean)根据各自的字段定义生成 `lean_report` 和输入能力声明，[中断传输模板](Driver/Linux/Usb/Interrupt.lean)负责提交和取消请求、挂起与恢复。Lean 证明了[生命周期模型的安全性质](Driver/Proofs/UsbStreamLifecycle.lean)。模板能否在 Linux 中实现这些行为，仍需通过代码审查和测试来核对。
+**证明边界取决于实现方式。** 对使用[寄存器 DSL](Driver/Core/Language.lean) 编写的回调，[等价性定理](Driver/Proofs/Equivalence.lean)保证转换为 C 子集语法树后，返回值、最终状态和事件轨迹保持不变。这项证明不覆盖最终打印的 C 文本和手写模板。
+
+例如，[PL061 GPIO](Driver/Drivers/PL061.lean) 和 [USB OHCI 根端口](Driver/Drivers/OHCI.lean)都用寄存器 DSL 实现回调。USB 鼠标和数位板则用字段列表描述输入报告，共用 [`interrupt-input` 绑定](Driver/Linux/Usb/Input.lean)。[字段生成器](Driver/Linux/Input.lean)负责生成解码逻辑，[中断传输模板](Driver/Linux/Usb/Interrupt.lean)负责提交和取消请求、挂起与恢复。
 
 ### 从 USB 报告到 Linux 输入事件
 
@@ -193,7 +165,7 @@ python3 scripts/usb-abi.py query authorized --list
 | [USB Boot 鼠标](Driver/Proofs/UsbMouse.lean) | 按键与相对位移解码，丢弃传输失败或长度异常的报告 | [usb_mouse.c](generated/usb_mouse.c) |
 | [PCI OHCI](Driver/Proofs/OHCI.lean) | 读取根端口状态，只清除指定的变化位 | [ohci_usb.c](generated/ohci_usb.c) |
 
-对于用[寄存器操作语言](Driver/Core/Language.lean)实现的回调，[等价性定理](Driver/Proofs/Equivalence.lean)证明源程序和转换后的 C 子集语法树具有相同的返回值、最终状态和事件轨迹。[通用安全定理](Driver/Proofs/Safety.lean)还覆盖模型中的锁配对、访问次数上界和 Platform 驱动探测失败时的资源回滚。
+[通用安全定理](Driver/Proofs/Safety.lean)还覆盖 [Linux 模型](Driver/Linux/Model.lean)中的锁配对、访问次数上界和 Platform 驱动探测失败时的资源回滚。
 
 ### 新增内置目标
 
